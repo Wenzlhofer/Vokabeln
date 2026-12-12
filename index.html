@@ -62,7 +62,8 @@ main{padding:4px 0 40px}
 .stackart div:nth-child(1){transform:rotate(-8deg) translate(-10px,-6px)}
 .stackart div:nth-child(2){transform:rotate(5deg) translate(12px,-14px)}
 .stackart div:nth-child(3){transform:rotate(-1deg);bottom:10px}
-.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:14px}
+.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:10px;margin-top:14px}
+@media(min-width:700px){.decks{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
 .deck{text-align:left;border:2px solid var(--line);background:var(--card);border-radius:18px;padding:16px 16px 14px;position:relative;overflow:hidden}
 .deck::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:var(--rule)}
 .deck h3{font-size:21px;margin:4px 0}
@@ -221,33 +222,46 @@ async function copy(text){ try { await navigator.clipboard.writeText(text); toas
 
 /* ---------- Teilen: Stapel als Code ---------- */
 const PREFIX = 'VOKABELN:';
-function encodeDeck(d){
-  const j = JSON.stringify({v: 1, t: d.title, c: d.code, k: d.cards.map(c => [c.f, c.n])});
+// Format v2: mehrere Stapel samt Buch: {v:2, d:[{t:Titel, c:Sprache, b:Buch, k:[[fremd, deutsch], …]}]}
+function encodeDecks(list){
+  const j = JSON.stringify({v: 2, d: list.map(d => ({t: d.title, c: d.code, b: d.book || '', k: d.cards.map(c => [c.f, c.n])}))});
   return PREFIX + btoa(unescape(encodeURIComponent(j)));
 }
+const encodeDeck = d => encodeDecks([d]);
 function decodeAny(text){
   text = String(text || '').trim();
   const out = [];
+  const fromJ = j => {
+    if (j.d) j.d.forEach(x => out.push({title: x.t, code: x.c, book: x.b || '', cards: (x.k || []).map(([f, n]) => ({f, n}))}));
+    else if (j.decks) Object.values(j.decks).forEach(d => out.push({title: d.title, code: d.code, book: d.book || '', cards: d.cards}));
+    else if (j.k) out.push({title: j.t, code: j.c, book: j.b || '', cards: j.k.map(([f, n]) => ({f, n}))});
+  };
   const m = text.match(/VOKABELN:[A-Za-z0-9+/=\s]+/g);
-  if (m) for (const s of m) {
-    const j = JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length).replace(/\s+/g, '')))));
-    out.push({title: j.t, code: j.c, cards: (j.k || []).map(([f, n]) => ({f, n}))});
-  }
-  else {
-    const j = JSON.parse(text);
-    if (j.decks) Object.values(j.decks).forEach(d => out.push({title: d.title, code: d.code, cards: d.cards}));
-    else if (j.k) out.push({title: j.t, code: j.c, cards: j.k.map(([f, n]) => ({f, n}))});
-  }
+  if (m) for (const s of m) fromJ(JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length).replace(/\s+/g, ''))))));
+  else fromJ(JSON.parse(text));
   return out.filter(d => d.cards && d.cards.length);
 }
+/* Stapel übernehmen. Gibt es beim Kind schon einen Stapel mit gleichem Buch und Titel,
+   kommen nur die neuen Wörter dazu (so kann man ein Buch nach und nach ergänzen). */
 function addImported(list){
-  list.forEach(x => { const d = newDeck(x.title || 'Vokabeln', x.code || 'en', x.cards); state.decks[d.id] = d; });
+  let added = 0;
+  list.forEach(x => {
+    const ex = Object.values(state.decks).find(d => d.kid === state.kid && (d.book || '') === (x.book || '') && d.title === (x.title || 'Vokabeln'));
+    if (ex) {
+      const have = new Set(ex.cards.map(c => (c.f + '|' + c.n).toLowerCase()));
+      x.cards.forEach(c => { const f = String(c.f).trim(), n = String(c.n).trim(); if (f && n && !have.has((f + '|' + n).toLowerCase())) { ex.cards.push({id: uid(), f, n, box: 0, wrong: 0}); added++; } });
+    } else { const d = newDeck(x.title || 'Vokabeln', x.code || 'en', x.cards, x.book); state.decks[d.id] = d; added += d.cards.length; }
+  });
   persist();
+  return added;
 }
-function newDeck(title, code, cards){
-  return {type: 'deck', id: 'deck_' + uid(), kid: state.kid, title: String(title).slice(0, 60), code, created: Date.now(),
+function newDeck(title, code, cards, book){
+  return {type: 'deck', id: 'deck_' + uid(), kid: state.kid, book: String(book || '').trim().slice(0, 60), title: String(title).slice(0, 60), code, created: Date.now(),
     cards: cards.map(c => ({id: uid(), f: String(c.f).trim(), n: String(c.n).trim(), box: 0, wrong: 0})).filter(c => c.f && c.n)};
 }
+// "Unit 4" vor "Unit 10"
+const natCmp = (a, b) => String(a).localeCompare(String(b), 'de', {numeric: true, sensitivity: 'base'});
+const bookDecks = book => Object.values(state.decks).filter(d => d.kid === state.kid && (d.book || '') === book).sort((a, b) => natCmp(a.title, b.title));
 function importDlg(){
   dialog(`<h2>Stapel empfangen</h2><p class="muted">Füge den Code ein, den du bekommen hast (er beginnt mit „VOKABELN:“), oder öffne eine Sicherungsdatei.</p>
     <textarea class="t" id="imp" placeholder="VOKABELN:…" autocomplete="off" spellcheck="false"></textarea>
@@ -255,20 +269,37 @@ function importDlg(){
     <div class="row" style="margin-top:12px"><button class="btn pri" id="iok">Hinzufügen</button>
     <label class="btn ghost">Datei öffnen<input type="file" id="ifile" accept=".json,application/json,text/plain" hidden></label>
     <button class="btn ghost" id="ic">Abbrechen</button></div>`, () => {
-    const go = text => { try { const l = decodeAny(text); if (!l.length) throw 0; addImported(l); closeDlg(); toast(l.length === 1 ? `„${l[0].title}“ hinzugefügt` : `${l.length} Stapel hinzugefügt`); state.view = 'home'; render(); }
+    const go = text => { try { const l = decodeAny(text); if (!l.length) throw 0; const n = addImported(l); closeDlg();
+        toast(l.length === 1 ? `„${l[0].title}“: ${n} Wörter hinzugefügt` : `${l.length} Stapel, ${n} Wörter hinzugefügt`); state.view = 'home'; render(); }
       catch(e){ $('#ierr').innerHTML = '<div class="err">Das konnte ich nicht lesen. Bitte den ganzen Code einfügen.</div>'; } };
     $('#iok').onclick = () => go($('#imp').value);
     $('#ic').onclick = closeDlg;
     $('#ifile').onchange = async e => { const f = e.target.files[0]; if (f) go(await f.text()); };
   });
 }
+/* Ganzes Buch teilen: als Datei (ideal für viele Wörter), sonst als Code */
+async function shareBook(book){
+  const list = bookDecks(book), words = list.reduce((n, d) => n + d.cards.length, 0);
+  const name = (book || 'Vokabeln').replace(/[^\wäöüÄÖÜß -]+/g, '').trim() || 'Vokabeln';
+  const json = JSON.stringify({app: 'vokabelkartei', v: 2, d: list.map(d => ({t: d.title, c: d.code, b: d.book || '', k: d.cards.map(c => [c.f, c.n])}))});
+  const file = new File([json], name + '.json', {type: 'application/json'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: book, text: `${book}: ${list.length} Units, ${words} Wörter für die Vokabelkartei. Datei speichern, dann in der App „Stapel empfangen“ → „Datei öffnen“.`}); return; }
+    catch(e){ if (e && e.name === 'AbortError') return; }
+  }
+  shareText(`„${book}“ (${list.length} Units, ${words} Wörter) für die Vokabelkartei. In der App auf „Stapel empfangen“ tippen und diesen Code einfügen:\n\n${encodeDecks(list)}`, book,
+    () => download(name + '.json', json));
+}
 async function shareDeck(d){
-  const code = encodeDeck(d);
-  const text = `Vokabeln „${d.title}“ (${d.cards.length} Karten) für die Vokabelkartei. In der App auf „Stapel empfangen“ tippen und diesen Code einfügen:\n\n${code}`;
+  const text = `Vokabeln „${d.title}“ (${d.cards.length} Karten) für die Vokabelkartei. In der App auf „Stapel empfangen“ tippen und diesen Code einfügen:\n\n${encodeDeck(d)}`;
   if (navigator.share) { try { await navigator.share({title: d.title, text}); return; } catch(e){ if (e && e.name === 'AbortError') return; } }
-  dialog(`<h2>Stapel teilen</h2><p class="muted">Schick diesen Code an das andere Gerät (z.B. per WhatsApp oder Mail). Dort auf „Stapel empfangen“ tippen und einfügen.</p>
-    <textarea class="t" id="sc" readonly></textarea><div class="row" style="margin-top:12px"><button class="btn pri" id="scc">Kopieren</button><button class="btn ghost" id="scx">Schließen</button></div>`, () => {
+  shareText(text, d.title);
+}
+function shareText(text, title, asFile){
+  dialog(`<h2>Teilen</h2><p class="muted">Schick diesen Code an das andere Gerät (z.B. per WhatsApp oder Mail). Dort auf „Stapel empfangen“ tippen und einfügen.</p>
+    <textarea class="t" id="sc" readonly></textarea><div class="row" style="margin-top:12px"><button class="btn pri" id="scc">Kopieren</button>${asFile ? '<button class="btn ghost" id="scf">Als Datei speichern</button>' : ''}<button class="btn ghost" id="scx">Schließen</button></div>`, () => {
     $('#sc').value = text; $('#scc').onclick = async () => { if (!await copy(text)) { $('#sc').select(); toast('Markiert – jetzt kopieren'); } };
+    if (asFile) $('#scf').onclick = asFile;
     $('#scx').onclick = closeDlg;
   });
 }
@@ -338,6 +369,7 @@ function render(){
   if (!state.kids.length) return renderWelcome(app);
   if (state.view === 'new') return renderNew(app);
   if (state.view === 'deck') return renderDeck(app);
+  if (state.view === 'pick') return renderPick(app);
   if (state.view === 'quiz') return renderQuiz(app);
   renderHome(app);
 }
@@ -361,21 +393,66 @@ function renderHome(app){
       <p>${decks.length ? `${ms} von ${total} Wörtern sitzen schon.` : 'Noch keine Karten. Fotografiere eine Vokabelliste aus deinem Buch.'}</p>
       <div class="row"><button class="btn pri" id="new">+ Neue Karten</button><button class="btn ghost small" id="imp">Stapel empfangen</button></div></div>
       <div class="stackart" aria-hidden="true"><div>${esc(decks[0]?.cards[2]?.f || 'la mela')}</div><div>${esc(decks[0]?.cards[1]?.f || 'the dog')}</div><div>${esc(decks[0]?.cards[0]?.f || 'le chat')}</div></div></div>
-    ${decks.length ? `<div class="panel"><div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Deine Stapel</h2><button class="btn ghost small" id="editKid">Profil</button></div><div class="decks">${decks.map(d => {
-      const m = mastered(d), p = d.cards.length ? Math.round(m / d.cards.length * 100) : 0;
-      return `<button class="deck" data-d="${esc(d.id)}"><span class="tag">${esc(langName(d.code))}</span><h3>${esc(d.title)}</h3>
-        <div class="bar"><b style="width:${p}%"></b></div><span class="muted">${m} von ${d.cards.length} sitzen</span></button>`; }).join('')}</div></div>` : ''}`;
+    ${books().map(b => {
+      const list = bookDecks(b), words = list.reduce((n, d) => n + d.cards.length, 0), mm = list.reduce((n, d) => n + mastered(d), 0);
+      return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="font-size:26px">${esc(b || 'Weitere Stapel')}</h2>
+        ${b ? `<p class="muted" style="margin:4px 0 0">${list.length} Units · ${mm} von ${words} Wörtern sitzen</p>` : ''}</div>
+        ${b ? `<div class="row"><button class="btn pri small" data-pick="${esc(b)}">Units lernen</button><button class="btn ghost small" data-addu="${esc(b)}">+ Unit</button><button class="btn ghost small" data-shb="${esc(b)}">Teilen</button></div>` : ''}</div>
+        <div class="decks">${list.map(deckTile).join('')}</div></div>`; }).join('')}
+    ${decks.length ? `<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost small" id="editKid" style="color:#fff;border-color:rgba(255,255,255,.4)">Profil bearbeiten</button></div>` : ''}`;
   $('#new').onclick = () => { draft = null; state.view = 'new'; render(); };
   $('#imp').onclick = importDlg;
   const ek = $('#editKid'); if (ek) ek.onclick = () => kidDialog(kid);
   app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { current = b.dataset.d; state.view = 'deck'; render(); });
+  app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { state.book = b.dataset.pick; state.picked = null; state.view = 'pick'; render(); });
+  app.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { draft = null; renderNew.book = b.dataset.addu; state.view = 'new'; render(); });
+  app.querySelectorAll('[data-shb]').forEach(b => b.onclick = () => shareBook(b.dataset.shb));
   bindInstall();
+}
+// Bücher des Kindes; Stapel ohne Buch kommen zuletzt unter "Weitere Stapel"
+const books = () => [...new Set(kidDecks().map(d => d.book || ''))].sort((a, b) => (a === '') - (b === '') || natCmp(a, b));
+function deckTile(d){
+  const m = mastered(d), p = d.cards.length ? Math.round(m / d.cards.length * 100) : 0;
+  return `<button class="deck" data-d="${esc(d.id)}"><span class="tag">${esc(langName(d.code))}</span><h3>${esc(d.title)}</h3>
+    <div class="bar"><b style="width:${p}%"></b></div><span class="muted">${m} von ${d.cards.length} sitzen</span></button>`;
+}
+/* Mehrere Units eines Buchs auswählen (z.B. für die Schularbeit) und gemeinsam lernen */
+function renderPick(app){
+  const list = bookDecks(state.book);
+  if (!list.length) { state.view = 'home'; return render(); }
+  if (!state.picked) state.picked = new Set();
+  const sel = list.filter(d => state.picked.has(d.id)), words = sel.reduce((n, d) => n + d.cards.length, 0);
+  app.innerHTML = `<div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:28px">${esc(state.book)}</h2><button class="btn ghost small" id="back">Zurück</button></div>
+    <p class="muted">Welche Units willst du lernen? Du kannst mehrere auswählen, z.B. für die Schularbeit.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn ghost small" id="all">Alle</button><button class="btn ghost small" id="none">Keine</button></div>
+    <ul class="list">${list.map(d => { const m = mastered(d); return `<li><label style="display:flex;gap:12px;align-items:center;min-height:44px;flex:1;cursor:pointer">
+      <input type="checkbox" data-u="${esc(d.id)}" ${state.picked.has(d.id) ? 'checked' : ''} style="width:24px;height:24px;accent-color:#2448c8">
+      <b>${esc(d.title)}</b></label><span class="muted">${m} / ${d.cards.length}</span></li>`; }).join('')}</ul>
+    <div class="row" style="margin-top:18px"><button class="btn pri" id="go" ${sel.length ? '' : 'disabled'} style="min-height:56px;font-size:18px">${sel.length ? `${sel.length} Unit${sel.length > 1 ? 's' : ''} lernen (${words} Wörter)` : 'Units auswählen'}</button></div></div>`;
+  $('#back').onclick = () => { state.view = 'home'; render(); };
+  app.querySelectorAll('[data-u]').forEach(c => c.onchange = () => { c.checked ? state.picked.add(c.dataset.u) : state.picked.delete(c.dataset.u); renderPick(app); });
+  $('#all').onclick = () => { list.forEach(d => state.picked.add(d.id)); renderPick(app); };
+  $('#none').onclick = () => { state.picked.clear(); renderPick(app); };
+  $('#go').onclick = () => {
+    if (sel.length === 1) { current = sel[0].id; state.view = 'deck'; return render(); }
+    // gemeinsamer Stapel: die Karten sind dieselben Objekte, der Lernfortschritt landet also in den einzelnen Units
+    state.multi = {id: '__multi', multi: true, book: state.book, title: sel.map(d => d.title).join(' + '), code: sel[0].code, cards: sel.flatMap(d => d.cards)};
+    current = '__multi'; state.view = 'deck'; render();
+  };
 }
 
 /* ---------- Neue Karten: Foto / Text ---------- */
 let draft = null;
 function renderNew(app){
-  if (!draft) { let code = 'en'; try { code = localStorage.getItem(LSKEY + '-lang') || 'en'; } catch(e){} draft = {photos: [], pairs: [], title: '', code, step: 'photo', tab: 'photo', text: '', error: ''}; }
+  if (!draft) {
+    let code = 'en'; try { code = localStorage.getItem(LSKEY + '-lang') || 'en'; } catch(e){}
+    // "+ Unit" bei einem Buch gibt das Buch vor; sonst das zuletzt benutzte Buch dieses Kindes
+    const book = renderNew.book ?? (kidDecks().find(d => d.book)?.book || '');
+    renderNew.book = null;
+    const bd = book && bookDecks(book)[0]; if (bd) code = bd.code;
+    draft = {photos: [], pairs: [], title: '', book, code, step: 'photo', tab: 'photo', text: '', error: ''};
+  }
   if (draft.step === 'busy') {
     app.innerHTML = `<div class="panel" style="text-align:center"><div class="spin"></div><h2 style="font-size:24px">Ich lese die Vokabeln …</h2><p class="muted" id="prog">Wird vorbereitet …</p><div class="bar" style="max-width:320px;margin:10px auto"><b id="pbar" style="width:0%"></b></div><p class="note">Beim ersten Mal wird die Texterkennung geladen (ca. 15 MB, braucht Internet). Danach geht's schneller.</p></div>`;
     return;
@@ -393,7 +470,8 @@ function renderNew(app){
     <div class="thumbs">${draft.photos.map((p, i) => `<figure><img src="${p.url}" alt="Foto ${i + 1}"><button data-rm="${i}" aria-label="Foto entfernen">×</button></figure>`).join('')}</div>
     ${draft.error ? `<div class="err">${esc(draft.error)}</div>` : ''}
     <div class="row" style="margin-top:16px"><button class="btn pri" id="read" ${draft.photos.length ? '' : 'disabled'}>Karten erstellen</button></div>
-    <p class="note">Die Erkennung läuft direkt auf dem Gerät. Danach kannst du alles nachbessern.</p>` : `
+    <p class="note">Die Erkennung läuft direkt auf dem Gerät. Danach kannst du alles nachbessern.<br>
+      <b>Tipp für E-Books</b> (z.B. digi4school): Vokabelseite groß zoomen, so dass ein Spaltenpaar (Englisch | Deutsch) den Bildschirm füllt, Screenshot machen und hier auswählen. Mehrere Screenshots auf einmal gehen auch – Überschriften wie „Unit 4“ werden erkannt und die Wörter automatisch nach Units sortiert.</p>` : `
     <p style="margin-top:0">Eine Vokabel pro Zeile, Fremdwort und Deutsch getrennt durch Tabulator, „ - “, „=“ oder „;“.</p>
     <textarea class="t" id="txt" placeholder="the dog - der Hund&#10;to go - gehen&#10;beautiful = schön, hübsch" spellcheck="false">${esc(draft.text)}</textarea>
     <p class="note">Tipp: iPhone und Android können Text direkt aus einem Foto kopieren (Live Text bzw. Google Lens). Einfach kopieren und hier einfügen.</p>
@@ -437,7 +515,8 @@ async function shrink(file){
     const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.25)'; x.drawImage(img, 0, 0, c.width, c.height);
     const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9));
     URL.revokeObjectURL(url);
-    return {blob, url: URL.createObjectURL(blob)};
+    // file = Original in voller Auflösung für die Texterkennung (Screenshots nicht verkleinern)
+    return {blob, file, url: URL.createObjectURL(blob)};
   } catch(e){ URL.revokeObjectURL(url); return null; }
 }
 async function addPhotos(files){
@@ -480,11 +559,24 @@ async function readPhotos(){
     }
     const pairs = [];
     for (pageNo = 0; pageNo < pages; pageNo++) {
-      // schiefe Handyfotos zuerst selbst gerade drehen, Feinkorrektur macht Tesseract (rotateAuto)
-      const img = await deskew(draft.photos[pageNo].blob);
-      const {data} = await worker.recognize(img, {rotateAuto: true});
+      const p = draft.photos[pageNo];
+      // große Handyfotos auf max. 3200 px, schiefe Fotos gerade drehen (Feinkorrektur: rotateAuto)
+      let img = await deskew(await scaleImage(p.file || p.blob, 3200 / await longSide(p.file || p.blob), true));
+      let {data} = await worker.recognize(img, {rotateAuto: true});
+      // Kleines Bild oder unsichere Erkennung (z.B. Screenshot einer ganzen Doppelseite):
+      // vergrößert nochmal lesen und das bessere Ergebnis nehmen
+      const side = await longSide(img), k = Math.min(4, 4000 / side);
+      if (k > 1.3 && (side < 2400 || (data.confidence || 0) < 80)) {
+        setProg('Kleine Schrift – ich schaue genauer hin …', null);
+        const big = await scaleImage(img, k);
+        const r2 = (await worker.recognize(big, {rotateAuto: true})).data;
+        if ((r2.confidence || 0) >= (data.confidence || 0)) data = r2;
+      }
+      window.__lastOCR = data;   // zur Fehlersuche
       pairs.push(...pairsFromOCR(data));
     }
+    // Wörter ohne erkannte Überschrift gehören zur Unit davor (z.B. Fortsetzung auf dem nächsten Screenshot)
+    let lastUnit = ''; pairs.forEach(p => { if (p.unit) lastUnit = p.unit; else p.unit = lastUnit; });
     if (!pairs.length) { draft.step = 'photo'; draft.error = 'Ich konnte keine Wortpaare erkennen. Versuch ein schärferes, gerades Foto – oder nutze „Text einfügen“.'; return render(); }
     draft.pairs = pairs; draft.title = draft.title || defaultTitle(); draft.step = 'edit'; render();
   } catch(e){
@@ -492,6 +584,21 @@ async function readPhotos(){
     draft.error = e && e.message === 'offline' ? 'Für die Fotoerkennung braucht das Gerät beim ersten Mal Internet. Abfragen geht danach auch offline.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.';
     render();
   }
+}
+function loadImg(blob){
+  const url = URL.createObjectURL(blob);
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { URL.revokeObjectURL(url); ok(i); }; i.onerror = e => { URL.revokeObjectURL(url); no(e); }; i.src = url; });
+}
+async function longSide(blob){ try { const i = await loadImg(blob); return Math.max(i.naturalWidth, i.naturalHeight); } catch(e){ return 3200; } }
+/* Bild um Faktor k skalieren; onlyDown = nur verkleinern */
+async function scaleImage(blob, k, onlyDown){
+  if (!isFinite(k) || (onlyDown && k >= 1) || Math.abs(k - 1) < .05) return blob;
+  try {
+    const img = await loadImg(blob);
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(ok => c.toBlob(b => ok(b || blob), 'image/png'));
+  } catch(e){ return blob; }
 }
 /* Schräglage schätzen: dunkle Pixel (Schrift) eines verkleinerten Bildes für Winkel von -20° bis +20°
    auf die y-Achse projizieren. Beim richtigen Winkel liegen Zeilen und Zwischenräume am schärfsten getrennt. */
@@ -536,76 +643,133 @@ async function deskew(blob){
   finally { URL.revokeObjectURL(url); }
 }
 
-/* Aus den erkannten Zeilen Wortpaare machen.
-   1. Jede Zeile an großen Lücken in Abschnitte teilen.
-   2. Über die ganze Seite bestimmen, wo die Fremdwort-Spalte (links) und die Deutsch-Spalte (rechts) beginnen.
-   3. Pro Zeile: Fremdwort = erster Abschnitt, wenn er an der linken Spalte beginnt;
-      Deutsch = alle Wörter ab der rechten Spalte. Beispielsätze und Lautschrift dazwischen fallen weg. */
+/* Aus den erkannten Wörtern Wortpaare machen – funktioniert für 1, 2 oder 4 Vokabelspalten-Paare nebeneinander.
+   1. Zeilen an großen Lücken in Abschnitte teilen; wo Abschnitte oft beginnen, beginnt eine Spalte.
+   2. Spalten abwechselnd als Fremdwort (links) und Deutsch (rechts) eines Spaltenpaars deuten.
+   3. Jedes Wort seiner Spalte zuordnen. Deutsch + Fremdwort in derselben Zeile = ein Paar.
+      Beispielsätze (Fremdwort-Spalte ohne Deutsch daneben) fallen weg, umgebrochenes Deutsch wird angehängt.
+   4. Überschriften wie "Unit 05" / "Leçon 4" merken: alle folgenden Paare der Spalte gehören zu dieser Unit. */
+const UNIT_RE = /^(unit|lektion|le[cç]on|lesson|module|modul|kapitel|chapter|unidad|unit[aà]|lezione|section|step|topic|theme)\s*[:.]?\s*0*(\d{1,3}[a-z]?)\b/i;
 function pairsFromOCR(data){
   const lines = (data.lines || []).map(l => {
-    const words = (l.words || []).filter(w => w.text && w.text.trim() && w.confidence > 30).sort((a, b) => a.bbox.x0 - b.bbox.x0);
-    const h = Math.max(8, l.bbox.y1 - l.bbox.y0), segs = [];
-    words.forEach((w, i) => { if (!i || w.bbox.x0 - words[i - 1].bbox.x1 > h * 1.1) segs.push([]); segs[segs.length - 1].push(w); });
-    return {words, segs};
+    const words = (l.words || []).filter(w => w.text && w.text.trim() && w.confidence > 25).sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    const h = Math.max(6, l.bbox.y1 - l.bbox.y0), segs = [];
+    words.forEach((w, i) => { if (!i || w.bbox.x0 - words[i - 1].bbox.x1 > h * 0.9) segs.push([]); segs[segs.length - 1].push(w); });
+    return {words, segs, h};
   }).filter(l => l.words.length);
-  const multi = lines.filter(l => l.segs.length >= 2);
-  if (!multi.length) return [];
-  const med = arr => arr.slice().sort((p, q) => p - q)[Math.floor(arr.length / 2)];
+  if (!lines.length) return [];
   const all = lines.flatMap(l => l.words);
-  const minX = Math.min(...all.map(w => w.bbox.x0)), maxX = Math.max(...all.map(w => w.bbox.x1));
-  const tol = (maxX - minX) * 0.07;
-  const colF = med(multi.map(l => l.segs[0][0].bbox.x0));
-  const colN = med(multi.map(l => l.segs[l.segs.length - 1][0].bbox.x0));
-  const txt = ws => cleanSide(ws.map(w => w.text).join(' ')).replace(/^[|/\\]+|[|/\\]+$/g, '').trim();
-  const out = [];
-  let prev = null;
-  for (const l of lines) {
-    const first = l.segs[0];
-    const fOk = Math.abs(first[0].bbox.x0 - colF) <= tol && first[first.length - 1].bbox.x1 < colN - tol / 2;
-    const f = fOk ? txt(first) : '';
-    const n = txt(l.words.filter(w => w.bbox.x0 >= colN - tol));
-    // Fremdwort darf 1 Buchstabe sein ("I", "à"), die deutsche Seite braucht mindestens 2
-    const good = (s, min = 2) => s && (s.match(/[A-Za-zÀ-ÿĀ-ž]/g) || []).length >= min && !/^[\/\[]/.test(s);
-    if (good(f, 1) && good(n)) { prev = {f, n}; out.push(prev); }
-    // Deutsche Bedeutung in die nächste Zeile umgebrochen ("schön," / "hübsch")
-    else if (!good(f) && good(n) && prev && /[,;]$/.test(prev.n)) prev.n += ' ' + n;
+  const minX = Math.min(...all.map(w => w.bbox.x0)), maxX = Math.max(...all.map(w => w.bbox.x1)), PW = Math.max(1, maxX - minX);
+  // 1. Spaltenanfänge: Häufungen von Abschnitts-Anfängen
+  const starts = lines.flatMap(l => l.segs.filter(s => s.map(w => w.text).join('').length >= 3).map(s => s[0].bbox.x0)).sort((a, b) => a - b);
+  let groups = [];
+  for (const x of starts) { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] < PW * 0.015) g.push(x); else groups.push([x]); }
+  const minCount = Math.max(3, starts.length * 0.03);
+  let cols = groups.filter(g => g.length >= minCount).map(g => g[Math.floor(g.length / 4)]);   // eher linker Rand der Häufung
+  // eingerückte Beispielsätze / Lautschrift gehören zur Spalte links davon
+  cols = cols.reduce((acc, x) => { if (acc.length && x - acc[acc.length - 1] < PW * 0.055) return acc; acc.push(x); return acc; }, []);
+  if (cols.length < 2) return [];
+  if (cols.length % 2) {   // ungerade: die schwächste Spalte weglassen
+    const cnt = x => starts.filter(s => Math.abs(s - x) < PW * 0.02).length;
+    let wi = 0; cols.forEach((x, i) => { if (cnt(x) < cnt(cols[wi])) wi = i; }); cols.splice(wi, 1);
   }
-  // Spaltenüberschriften wie "English | Deutsch" oder "Unit 5 | Vocabulary" weglassen
+  const tol = PW * 0.012;
+  const colOf = x => { let c = -1; cols.forEach((s, i) => { if (x >= s - tol) c = i; }); return c; };
+  // 2./3. Zellen bilden: pro Zeile und Spalte die Wörter sammeln
+  const cells = cols.map(() => []);
+  let unitAt = cols.map(() => []);
+  for (const l of lines) {
+    const by = new Map();
+    for (const w of l.words) { const c = colOf(w.bbox.x0); if (c < 0) continue; if (!by.has(c)) by.set(c, []); by.get(c).push(w); }
+    for (const [c, ws] of by) {
+      const text = ws.map(w => w.text).join(' ').trim();
+      const y0 = Math.min(...ws.map(w => w.bbox.y0)), y1 = Math.max(...ws.map(w => w.bbox.y1));
+      const um = text.match(UNIT_RE);
+      if (um && ws.length <= 4) { const pc = c - c % 2; unitAt[pc].push({y: y0, unit: um[1][0].toUpperCase() + um[1].slice(1).toLowerCase() + ' ' + um[2]}); continue; }
+      cells[c].push({text, x0: ws[0].bbox.x0, y0, y1, yc: (y0 + y1) / 2, h: l.h});
+    }
+  }
+  const txt = s => cleanSide(s).replace(/\[[^\]]*$/, '').replace(/^[|/\\]+|[|/\\]+$/g, '').trim();
+  const good = (s, min = 2) => s && (s.match(/[A-Za-zÀ-ÿĀ-ž]/g) || []).length >= min && !/^[\/\[]/.test(s);
+  const sentence = s => /^[A-ZÀ-Ý"'„]/.test(s) && /[.!?…]$/.test(s) && s.split(/\s+/).length >= 4;
+  const out = [];
+  // eine Unit-Überschrift oben im Bild gilt für alles darunter, auch für die anderen Spalten der Seite
+  const globalUnits = unitAt.flat().sort((a, b) => a.y - b.y);
+  for (let p = 0; p + 1 < cols.length; p += 2) {
+    const F = cells[p].sort((a, b) => a.yc - b.yc), N = cells[p + 1].sort((a, b) => a.yc - b.yc);
+    const units = unitAt[p].sort((a, b) => a.y - b.y);
+    const unitFor = y => { let u = ''; for (const x of units) if (x.y <= y) u = x.unit; if (!u && p > 0) { const prevCol = out.filter(o => o.col === p - 2).pop(); if (prevCol) u = prevCol.unit; } if (!u) for (const x of globalUnits) if (x.y <= y) u = x.unit; return u; };
+    let prev = null;
+    for (const n of N) {
+      const nt = txt(n.text);
+      if (!good(nt)) continue;
+      const f = F.find(c => Math.abs(c.yc - n.yc) < n.h * 0.6);
+      // "10 order in" → "to order in" (häufiger Lesefehler)
+      const ft = f ? txt(f.text.replace(/^[1lIT][0oO]\s+/, 'to ')) : '';
+      const indented = f && f.x0 - cols[p] > (cols[p + 1] - cols[p]) * 0.035;   // eingerückt = Beispielsatz
+      if (f && good(ft, 1) && !sentence(ft) && !indented) { prev = {f: ft, n: nt, col: p, y: n.y0, unit: unitFor(n.y0), last: n.y1, h: n.h}; out.push(prev); }
+      else if (prev && n.y0 - prev.last < prev.h * 1.8) { prev.n += ' ' + nt; prev.last = n.y1; }   // Umbruch
+    }
+  }
   const HEAD = /^(english|englisch|deutsch|german|fran[cç]ais|französisch|espa[nñ]ol|spanisch|italiano|italienisch|latein|latin|vocabulary|vocabulaire|vocabulario|vokabeln?|wortschatz|example|exemple|beispiel|word|words|wort|wörter)$/i;
-  return out.filter(p => p.f.length < 80 && p.n.length < 80 && !HEAD.test(p.f.trim()) && !HEAD.test(p.n.trim()));
+  return out.filter(p => p.f.length < 80 && p.n.length < 100 && !HEAD.test(p.f.trim()) && !HEAD.test(p.n.trim()))
+    .map(({f, n, unit}) => ({f, n, unit}));
 }
 
+/* Prüfen & speichern. Die Wörter sind nach Unit gruppiert (aus den Überschriften im Foto);
+   jede Gruppe wird ein eigener Stapel im gewählten Buch. Gibt es die Unit im Buch schon, kommen die Wörter dazu. */
 function renderEdit(app){
   const editing = draft.deckId;
+  const fallback = draft.title || (draft.book ? '' : defaultTitle());
+  const keys = [...new Set(draft.pairs.map(p => p.unit || ''))];
+  if (!keys.length) keys.push('');
+  const allBooks = [...new Set(Object.values(state.decks).map(d => d.book).filter(Boolean))];
   app.innerHTML = `<div class="panel">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:28px">${editing ? 'Karten bearbeiten' : 'Passt alles?'}</h2><button class="btn ghost small" id="back">Zurück</button></div>
-    ${editing ? '' : '<p class="muted">Schau die Wörter durch und korrigiere, was falsch erkannt wurde. Unnötige Zeilen mit × löschen.</p>'}
-    <div class="grid2" style="margin-top:10px"><label class="f">Name des Stapels<input class="t" id="title" value="${esc(draft.title)}" placeholder="z.B. Unit 3" maxlength="60"></label>
+    ${editing ? '' : `<p class="muted">Schau die Wörter durch und korrigiere, was falsch erkannt wurde. Unnötige Zeilen mit × löschen.${keys.length > 1 ? ` Ich habe <b>${keys.length} Units</b> gefunden – jede wird ein eigener Stapel.` : ''}</p>`}
+    <div class="grid2" style="margin-top:10px"><label class="f">Buch <span class="muted" style="font-weight:600">(optional, z.B. „Make your way 4“)</span><input class="t" id="book" list="booklist" value="${esc(draft.book || '')}" maxlength="60" autocomplete="off">
+      <datalist id="booklist">${allBooks.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
     <label class="f">Sprache<select class="t" id="code">${LANGS.map(l => `<option value="${l[0]}" ${l[0] === draft.code ? 'selected' : ''}>${l[1]}</option>`).join('')}</select></label></div>
     <div class="row" style="margin-top:10px"><button class="btn ghost small" id="swap">Spalten tauschen</button></div>
-    <div class="pairs" id="pairs"><div class="pairhead"><span id="hf">${esc(langName(draft.code))}</span><span>Deutsch</span><span></span></div>
-    ${draft.pairs.map(pairRow).join('')}</div>
+    <div id="groups">${keys.map((k, gi) => `<div class="grp" style="margin-top:18px;padding-top:12px;border-top:3px solid var(--rule)">
+      <label class="f">${keys.length > 1 || draft.book ? 'Unit' : 'Name des Stapels'}<input class="t gname" value="${esc(k || fallback)}" placeholder="z.B. Unit 3" maxlength="60" style="font-weight:800"></label>
+      <div class="pairs"><div class="pairhead"><span class="hf">${esc(langName(draft.code))}</span><span>Deutsch</span><span></span></div>
+      ${draft.pairs.map((p, i) => (p.unit || '') === k ? pairRow(p) : '').join('')}</div></div>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost small" id="addRow">+ Zeile</button><span class="muted" id="cnt"></span></div>
-    <div class="row" style="margin-top:18px"><button class="btn pri" id="saveD">Stapel speichern</button></div>
+    <div class="row" style="margin-top:18px"><button class="btn pri" id="saveD">Speichern</button></div>
     <div id="eerr"></div></div>`;
-  const sync = () => { draft.pairs = [...app.querySelectorAll('.pair')].map(r => ({f: r.querySelector('[data-k=f]').value, n: r.querySelector('[data-k=n]').value, ...(r.dataset.meta ? JSON.parse(r.dataset.meta) : {})}));
-    $('#cnt').textContent = `${draft.pairs.filter(p => p.f.trim() && p.n.trim()).length} Karten`; };
+  const sync = () => {
+    draft.pairs = [...app.querySelectorAll('.pair')].map(r => ({f: r.querySelector('[data-k=f]').value, n: r.querySelector('[data-k=n]').value,
+      unit: r.closest('.grp').querySelector('.gname').value.trim(), ...(r.dataset.meta ? JSON.parse(r.dataset.meta) : {})}));
+    $('#cnt').textContent = `${draft.pairs.filter(p => p.f.trim() && p.n.trim()).length} Karten`;
+  };
   sync();
-  $('#title').oninput = e => draft.title = e.target.value;
-  $('#code').onchange = e => { draft.code = e.target.value; $('#hf').textContent = langName(draft.code); };
+  $('#book').oninput = e => draft.book = e.target.value;
+  $('#code').onchange = e => { draft.code = e.target.value; app.querySelectorAll('.hf').forEach(h => h.textContent = langName(draft.code)); };
   $('#swap').onclick = () => { sync(); draft.pairs = draft.pairs.map(p => ({...p, f: p.n, n: p.f})); renderEdit(app); };
-  $('#pairs').addEventListener('input', e => { e.target.classList.remove('warn'); sync(); });
-  $('#pairs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.closest('.pair').remove(); sync(); } });
-  $('#addRow').onclick = () => { $('#pairs').insertAdjacentHTML('beforeend', pairRow({f:'',n:''})); sync(); app.querySelector('.pair:last-child input').focus(); };
+  $('#groups').addEventListener('input', e => { e.target.classList.remove('warn'); sync(); });
+  $('#groups').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.closest('.pair').remove(); sync(); } });
+  $('#addRow').onclick = () => { const ps = app.querySelectorAll('.grp .pairs'); ps[ps.length - 1].insertAdjacentHTML('beforeend', pairRow({f:'',n:''})); sync(); app.querySelector('.grp:last-child .pair:last-child input').focus(); };
   $('#back').onclick = () => { if (editing) { draft = null; state.view = 'deck'; } else draft.step = 'photo'; render(); };
   $('#saveD').onclick = () => {
     sync();
+    const book = (draft.book || '').trim();
     const cards = draft.pairs.map(p => ({...p, f: p.f.trim(), n: p.n.trim()})).filter(p => p.f && p.n);
     if (!cards.length) { $('#eerr').innerHTML = '<div class="err">Bitte mindestens eine Karte ausfüllen.</div>'; return; }
-    let d;
-    if (editing) { d = state.decks[editing]; d.title = draft.title.trim() || d.title; d.code = draft.code; d.cards = cards.map(c => ({id: c.id || uid(), f: c.f, n: c.n, box: c.box || 0, wrong: c.wrong || 0})); }
-    else { d = newDeck(draft.title.trim() || 'Vokabeln', draft.code, cards); state.decks[d.id] = d; draft.photos.forEach(p => URL.revokeObjectURL(p.url)); }
-    persist(); draft = null; current = d.id; state.view = 'deck'; render();
+    if (cards.some(c => !c.unit)) { $('#eerr').innerHTML = '<div class="err">Bitte jeder Unit einen Namen geben.</div>'; return; }
+    if (editing) {
+      const d = state.decks[editing];
+      d.title = cards[0].unit; d.book = book; d.code = draft.code;
+      d.cards = cards.map(c => ({id: c.id || uid(), f: c.f, n: c.n, box: c.box || 0, wrong: c.wrong || 0}));
+      persist(); draft = null; current = d.id; state.view = 'deck'; return render();
+    }
+    const units = [...new Set(cards.map(c => c.unit))];
+    const n = addImported(units.map(u => ({title: u, code: draft.code, book, cards: cards.filter(c => c.unit === u)})));
+    draft.photos.forEach(p => URL.revokeObjectURL(p.url));
+    draft = null;
+    if (units.length === 1) { const d = Object.values(state.decks).find(x => x.kid === state.kid && (x.book || '') === book && x.title === units[0]); current = d && d.id; state.view = d ? 'deck' : 'home'; }
+    else { state.view = 'home'; toast(`${units.length} Units gespeichert (${n} Wörter)`); }
+    render();
   };
 }
 function pairRow(p){
@@ -617,12 +781,12 @@ function pairRow(p){
 const prefs = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem(LSKEY + '-prefs') || '{}'); } catch(e){} return Object.assign({dir: 'n2f', mode: 'mix', which: 'all'}, p); })();
 const savePrefs = () => { try { localStorage.setItem(LSKEY + '-prefs', JSON.stringify(prefs)); } catch(e){} };
 function renderDeck(app){
-  const d = state.decks[current];
+  const d = current === '__multi' ? state.multi : state.decks[current];
   if (!d) { state.view = 'home'; return render(); }
   const L = langName(d.code), m = mastered(d), hard = d.cards.filter(c => (c.box || 0) < 3).length;
   const seg = (key, opts) => `<div class="seg" data-seg="${key}">${opts.map(([v, t]) => `<button data-v="${v}" aria-pressed="${prefs[key] === v}">${t}</button>`).join('')}</div>`;
   app.innerHTML = `<div class="panel">
-    <div class="row" style="justify-content:space-between"><span class="tag">${esc(L)}</span><button class="btn ghost small" id="back">Alle Stapel</button></div>
+    <div class="row" style="justify-content:space-between"><span class="tag">${esc(L)}${d.book ? ' · ' + esc(d.book) : ''}</span><button class="btn ghost small" id="back">${d.multi ? 'Zurück' : 'Alle Stapel'}</button></div>
     <h2 style="font-size:clamp(28px,6vw,40px);margin:10px 0 4px">${esc(d.title)}</h2>
     <p class="muted" style="margin:0">${d.cards.length} Karten · ${m} sitzen schon</p>
     <div class="bar"><b style="width:${d.cards.length ? m / d.cards.length * 100 : 0}%"></b></div>
@@ -633,14 +797,15 @@ function renderDeck(app){
     <div class="row" style="margin-top:20px"><button class="btn pri" id="start" style="min-height:56px;font-size:19px;padding:0 30px">Los geht's</button></div>
   </div>
   <div class="panel"><div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Karten</h2>
-    <div class="row"><button class="btn ghost small" id="share">Teilen</button><button class="btn ghost small" id="edit">Bearbeiten</button><button class="btn ghost small" id="reset">Zurücksetzen</button><button class="btn ghost small" id="del" style="color:var(--bad)">Löschen</button></div></div>
+    ${d.multi ? '' : `<div class="row"><button class="btn ghost small" id="share">Teilen</button><button class="btn ghost small" id="edit">Bearbeiten</button><button class="btn ghost small" id="reset">Zurücksetzen</button><button class="btn ghost small" id="del" style="color:var(--bad)">Löschen</button></div>`}</div>
     <ul class="list">${d.cards.map(c => `<li><b>${esc(c.f)}</b><span class="muted" style="text-align:right">${esc(c.n)} ${(c.box || 0) >= 3 ? '<span class="tag" style="color:var(--ok)">sitzt</span>' : ''}</span></li>`).join('')}</ul></div>`;
-  $('#back').onclick = () => { state.view = 'home'; render(); };
+  $('#back').onclick = () => { state.view = d.multi ? 'pick' : 'home'; render(); };
   app.querySelectorAll('[data-seg]').forEach(s => s.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return;
     prefs[s.dataset.seg] = b.dataset.v; savePrefs(); s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
   $('#start').onclick = () => startQuiz(d);
+  if (d.multi) return;
   $('#share').onclick = () => shareDeck(d);
-  $('#edit').onclick = () => { draft = {deckId: d.id, title: d.title, code: d.code, pairs: d.cards.map(c => ({...c})), step: 'edit'}; state.view = 'new'; render(); };
+  $('#edit').onclick = () => { draft = {deckId: d.id, title: d.title, book: d.book || '', code: d.code, pairs: d.cards.map(c => ({...c})), step: 'edit'}; state.view = 'new'; render(); };
   $('#reset').onclick = () => confirmDlg('Den Lernfortschritt für diesen Stapel auf null setzen? Die Karten bleiben erhalten.', () => { d.cards.forEach(c => { c.box = 0; c.wrong = 0; }); persist(); render(); }, 'Zurücksetzen');
   $('#del').onclick = () => confirmDlg(`Den Stapel „${esc(d.title)}“ mit allen Karten löschen? Das kann nicht rückgängig gemacht werden.`, () => { delete state.decks[d.id]; persist(); state.view = 'home'; render(); });
 }
