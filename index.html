@@ -85,7 +85,7 @@ textarea.t{padding:10px 12px;min-height:150px;resize:vertical}
 .pairs{display:grid;gap:8px;margin-top:12px}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center}
 .pair input{min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--field);padding:0 10px;font-size:16px;width:100%}
-.pair input.warn{border-color:var(--sun)}
+.pair input.warn{border-color:var(--sun);border-width:3px;background:light-dark(#fff8dc,#3a3010)}
 .pair button{width:44px;height:44px;border-radius:10px;border:0;background:var(--badbg);color:var(--bad);font-weight:800;font-size:20px}
 .pairhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;font-weight:800;font-size:14px;color:var(--soft)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -173,6 +173,29 @@ const STAR = f => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6
 
 /* ---------- Speicher (nur auf diesem Gerät) ---------- */
 const LSKEY = 'vokabelkartei-v1';
+// Bei jeder neuen Version hochzählen – die App erkennt daran, dass es ein Update gibt
+const APP_VERSION = '5';
+/* Update erzwingen: Offline-Kopie und Service Worker löschen, frisch laden. Karten (localStorage) bleiben. */
+async function hardUpdate(){
+  try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map(r => r.unregister())); } catch(e){}
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch(e){}
+  location.replace(location.pathname + '?v=' + Date.now());
+}
+/* Beim Start nachsehen, ob online eine neuere Version liegt */
+async function checkUpdate(){
+  if (!location.protocol.startsWith('http')) return;
+  try {
+    const t = await (await fetch('index.html?check=' + Date.now(), {cache: 'no-store'})).text();
+    const m = t.match(/const APP_VERSION = '([^']+)'/);
+    if (m && m[1] !== APP_VERSION) {
+      const bar = document.createElement('div');
+      bar.className = 'install'; bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;margin:0';
+      bar.innerHTML = '<span>Es gibt eine neue Version der Vokabelkartei.</span><button>Jetzt aktualisieren</button>';
+      bar.querySelector('button').onclick = hardUpdate;
+      document.body.appendChild(bar);
+    }
+  } catch(e){}
+}
 const state = { kids: [], decks: {}, kid: null, view: 'home' };
 try { const s = JSON.parse(localStorage.getItem(LSKEY) || '{}'); state.kids = s.kids || []; state.decks = s.decks || {}; } catch(e){}
 function persist(){ try { localStorage.setItem(LSKEY, JSON.stringify({kids: state.kids, decks: state.decks})); } catch(e){ toast('Speichern hat nicht geklappt – Speicher voll?'); } }
@@ -312,7 +335,10 @@ $('#menuBtn').onclick = () => {
     <button class="btn ghost" id="rs">Sicherung laden</button></div>
     <h3 style="margin-top:18px;font-size:18px">Als App installieren</h3>
     <p class="muted" style="margin-top:4px">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“.<br>Android: im Chrome-Menü auf „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" id="mx">Schließen</button></div>`, () => {
+    <h3 style="margin-top:18px;font-size:18px">Version ${APP_VERSION}</h3>
+    <p class="muted" style="margin-top:4px">Falls etwas nicht stimmt: neueste Version laden. Deine Karten bleiben erhalten.</p>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="upd">Neueste Version laden</button><button class="btn ghost" id="mx">Schließen</button></div>`, () => {
+    $('#upd').onclick = hardUpdate;
     $('#bk').onclick = () => { download(`vokabelkartei-sicherung-${new Date().toLocaleDateString('de-AT').replace(/\./g, '-')}.json`, JSON.stringify({app: 'vokabelkartei', v: 1, kids: state.kids, decks: state.decks})); };
     $('#rs').onclick = importDlg;
     $('#mx').onclick = closeDlg;
@@ -686,7 +712,7 @@ function pairsFromOCR(data){
       const y0 = Math.min(...ws.map(w => w.bbox.y0)), y1 = Math.max(...ws.map(w => w.bbox.y1));
       const um = text.match(UNIT_RE);
       if (um && ws.length <= 4) { const pc = c - c % 2; unitAt[pc].push({y: y0, unit: um[1][0].toUpperCase() + um[1].slice(1).toLowerCase() + ' ' + um[2]}); continue; }
-      cells[c].push({text, x0: ws[0].bbox.x0, y0, y1, yc: (y0 + y1) / 2, h: l.h});
+      cells[c].push({text, x0: ws[0].bbox.x0, y0, y1, yc: (y0 + y1) / 2, h: l.h, conf: Math.min(...ws.map(w => w.confidence))});
     }
   }
   const txt = s => cleanSide(s).replace(/\[[^\]]*$/, '').replace(/^[|/\\]+|[|/\\]+$/g, '').trim();
@@ -707,13 +733,13 @@ function pairsFromOCR(data){
       // "10 order in" → "to order in" (häufiger Lesefehler)
       const ft = f ? txt(f.text.replace(/^[1lIT][0oO]\s+/, 'to ')) : '';
       const indented = f && f.x0 - cols[p] > (cols[p + 1] - cols[p]) * 0.035;   // eingerückt = Beispielsatz
-      if (f && good(ft, 1) && !sentence(ft) && !indented) { prev = {f: ft, n: nt, col: p, y: n.y0, unit: unitFor(n.y0), last: n.y1, h: n.h}; out.push(prev); }
+      if (f && good(ft, 1) && !sentence(ft) && !indented) { prev = {f: ft, n: nt, col: p, y: n.y0, unit: unitFor(n.y0), last: n.y1, h: n.h, warnF: f.conf < 85, warnN: n.conf < 85}; out.push(prev); }
       else if (prev && n.y0 - prev.last < prev.h * 1.8) { prev.n += ' ' + nt; prev.last = n.y1; }   // Umbruch
     }
   }
   const HEAD = /^(english|englisch|deutsch|german|fran[cç]ais|französisch|espa[nñ]ol|spanisch|italiano|italienisch|latein|latin|vocabulary|vocabulaire|vocabulario|vokabeln?|wortschatz|example|exemple|beispiel|word|words|wort|wörter)$/i;
   return out.filter(p => p.f.length < 80 && p.n.length < 100 && !HEAD.test(p.f.trim()) && !HEAD.test(p.n.trim()))
-    .map(({f, n, unit}) => ({f, n, unit}));
+    .map(({f, n, unit, warnF, warnN}) => ({f, n, unit, warnF, warnN}));
 }
 
 /* Prüfen & speichern. Die Wörter sind nach Unit gruppiert (aus den Überschriften im Foto);
@@ -726,7 +752,7 @@ function renderEdit(app){
   const allBooks = [...new Set(Object.values(state.decks).map(d => d.book).filter(Boolean))];
   app.innerHTML = `<div class="panel">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:28px">${editing ? 'Karten bearbeiten' : 'Passt alles?'}</h2><button class="btn ghost small" id="back">Zurück</button></div>
-    ${editing ? '' : `<p class="muted">Schau die Wörter durch und korrigiere, was falsch erkannt wurde. Unnötige Zeilen mit × löschen.${keys.length > 1 ? ` Ich habe <b>${keys.length} Units</b> gefunden – jede wird ein eigener Stapel.` : ''}</p>`}
+    ${editing ? '' : `<p class="muted">Schau die Wörter durch und korrigiere, was falsch erkannt wurde. Unnötige Zeilen mit × löschen.${draft.pairs.some(p => p.warnF || p.warnN) ? ' <b>Gelb umrandete Wörter</b> konnte ich nicht sicher lesen – bitte genau mit dem Buch vergleichen.' : ''}${keys.length > 1 ? ` Ich habe <b>${keys.length} Units</b> gefunden – jede wird ein eigener Stapel.` : ''}</p>`}
     <div class="grid2" style="margin-top:10px"><label class="f">Buch <span class="muted" style="font-weight:600">(optional, z.B. „Make your way 4“)</span><input class="t" id="book" list="booklist" value="${esc(draft.book || '')}" maxlength="60" autocomplete="off">
       <datalist id="booklist">${allBooks.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
     <label class="f">Sprache<select class="t" id="code">${LANGS.map(l => `<option value="${l[0]}" ${l[0] === draft.code ? 'selected' : ''}>${l[1]}</option>`).join('')}</select></label></div>
@@ -774,7 +800,7 @@ function renderEdit(app){
 }
 function pairRow(p){
   const meta = p.id ? esc(JSON.stringify({id: p.id, box: p.box || 0, wrong: p.wrong || 0})) : '';
-  return `<div class="pair" ${meta ? `data-meta="${meta}"` : ''}><input data-k="f" value="${esc(p.f)}" aria-label="Fremdwort" autocomplete="off" autocapitalize="off" spellcheck="false" ${p.warn ? 'class="warn"' : ''}><input data-k="n" value="${esc(p.n)}" aria-label="Deutsch" autocomplete="off" spellcheck="false" ${p.warn ? 'class="warn"' : ''}><button data-del aria-label="Zeile löschen">×</button></div>`;
+  return `<div class="pair" ${meta ? `data-meta="${meta}"` : ''}><input data-k="f" value="${esc(p.f)}" aria-label="Fremdwort" autocomplete="off" autocapitalize="off" spellcheck="false" ${p.warn || p.warnF ? 'class="warn"' : ''}><input data-k="n" value="${esc(p.n)}" aria-label="Deutsch" autocomplete="off" spellcheck="false" ${p.warn || p.warnN ? 'class="warn"' : ''}><button data-del aria-label="Zeile löschen">×</button></div>`;
 }
 
 /* ---------- Stapel ---------- */
@@ -959,6 +985,9 @@ checkHash(); window.addEventListener('hashchange', () => { checkHash(); render()
 
 render();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+checkUpdate();
+// iPhone-Apps vom Home-Bildschirm laden beim Zurückkehren nicht neu → beim Wiederöffnen erneut prüfen
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !document.querySelector('.install[style*=fixed]')) checkUpdate(); });
 }
 </script>
 </body>
