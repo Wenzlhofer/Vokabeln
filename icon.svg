@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2448c8"/>
+  <g transform="rotate(-9 256 256)">
+    <rect x="96" y="150" width="300" height="210" rx="22" fill="#ffc72c"/>
+  </g>
+  <g transform="rotate(4 256 256)">
+    <rect x="116" y="146" width="300" height="220" rx="22" fill="#ffffff"/>
+    <rect x="116" y="200" width="300" height="8" fill="#e2364b"/>
+    <rect x="140" y="250" width="252" height="5" fill="#cfdcf5"/>
+    <rect x="140" y="295" width="252" height="5" fill="#cfdcf5"/>
+    <text x="266" y="288" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="700" font-size="86" fill="#14173a">ABC</text>
+  </g>
+</svg>

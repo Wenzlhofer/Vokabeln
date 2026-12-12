@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vokabelkartei</title>
+<meta name="description" content="Vokabeln aus dem Schulbuch fotografieren und als Karteikarten lernen.">
+<meta name="theme-color" content="#2448c8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vokabeln">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#2448c8,#0f1d52);
+--card:light-dark(#ffffff,#18224a);--ink:light-dark(#14173a,#eef0ff);--soft:light-dark(#5b6084,#a9afd6);
+--line:light-dark(#dfe5f7,#2b3768);--rule:#e2364b;--sun:#ffc72c;--sunink:#3a2a00;
+--ok:light-dark(#0f8a4a,#4fd68c);--bad:light-dark(#c8243a,#ff7a8a);--badbg:light-dark(#fde8eb,#40161e);
+--field:light-dark(#f4f6fd,#0f1838);
+--round:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;min-height:100vh;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3{font-family:var(--round);line-height:1.08;margin:0;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+header{color:#fff;padding:16px 16px 0}
+.wrap{max-width:900px;margin:0 auto;padding:0 16px}
+.top{display:flex;align-items:center;gap:12px;max-width:900px;margin:0 auto}
+.top h1{font-size:clamp(26px,5vw,34px);flex:1}
+.top h1 span{color:var(--sun)}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.15);color:#fff;display:grid;place-items:center}
+.icon-btn svg{width:24px;height:24px}
+.kids{display:flex;gap:8px;flex-wrap:wrap;max-width:900px;margin:12px auto 0;padding-bottom:16px}
+.kid{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px 4px 4px;border-radius:99px;border:2px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-weight:700}
+.kid i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-family:var(--round);font-weight:700;font-size:17px;color:#14173a}
+.kid[aria-pressed=true]{background:#fff;color:#14173a;border-color:#fff}
+.kid.add{padding:4px 16px;border-style:dashed}
+main{padding:4px 0 40px}
+.panel{background:var(--card);border-radius:22px;padding:20px;box-shadow:0 10px 30px rgba(0,0,30,.25)}
+.panel+.panel{margin-top:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:14px;border:0;background:var(--field);font-weight:800;text-decoration:none}
+.btn.pri{background:var(--sun);color:var(--sunink)}
+.btn.blue{background:#2448c8;color:#fff}
+.btn.ghost{background:transparent;border:2px solid var(--line)}
+.btn.small{min-height:44px;padding:0 14px;font-size:15px}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--soft)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:center}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}.stackart{display:none}}
+.hero h2{font-size:clamp(28px,6vw,40px);margin-bottom:10px}
+.stackart{position:relative;height:190px}
+.stackart div{position:absolute;inset:auto 10% 0 10%;height:150px;border-radius:14px;background:#fff;border:1px solid #d9def0;
+ background-image:linear-gradient(#e2364b,#e2364b),repeating-linear-gradient(#fff 0 27px,#cfdcf5 27px 28px);background-size:100% 2px,100% 100%;background-position:0 38px,0 0;background-repeat:no-repeat,repeat;
+ display:grid;place-items:center;font-family:var(--round);font-weight:700;font-size:26px;color:#14173a;box-shadow:0 8px 20px rgba(0,0,40,.25);padding:0 10px;text-align:center}
+.stackart div:nth-child(1){transform:rotate(-8deg) translate(-10px,-6px)}
+.stackart div:nth-child(2){transform:rotate(5deg) translate(12px,-14px)}
+.stackart div:nth-child(3){transform:rotate(-1deg);bottom:10px}
+.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:14px}
+.deck{text-align:left;border:2px solid var(--line);background:var(--card);border-radius:18px;padding:16px 16px 14px;position:relative;overflow:hidden}
+.deck::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:var(--rule)}
+.deck h3{font-size:21px;margin:4px 0}
+.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.bar b{display:block;height:100%;background:var(--sun);border-radius:9px;transition:width .3s}
+.tag{display:inline-block;font-size:13px;font-weight:800;padding:2px 9px;border-radius:99px;background:var(--field);color:var(--soft)}
+.drop{display:grid;place-items:center;text-align:center;gap:6px;border:3px dashed var(--line);border-radius:20px;padding:26px 16px;background:var(--field);cursor:pointer}
+.drop.on{border-color:var(--sun)}
+.drop h3{font-size:21px}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.thumbs figure{margin:0;position:relative}
+.thumbs img{width:92px;height:92px;object-fit:cover;border-radius:12px;display:block}
+.thumbs button{position:absolute;top:-8px;right:-8px;width:32px;height:32px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-weight:800}
+label.f{display:grid;gap:4px;font-weight:700;font-size:15px}
+input.t,select.t,textarea.t{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--field);padding:0 12px;font-size:16px;width:100%}
+textarea.t{padding:10px 12px;min-height:150px;resize:vertical}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.pairs{display:grid;gap:8px;margin-top:12px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center}
+.pair input{min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--field);padding:0 10px;font-size:16px;width:100%}
+.pair input.warn{border-color:var(--sun)}
+.pair button{width:44px;height:44px;border-radius:10px;border:0;background:var(--badbg);color:var(--bad);font-weight:800;font-size:20px}
+.pairhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;font-weight:800;font-size:14px;color:var(--soft)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:transparent;font-weight:700}
+.seg button[aria-pressed=true]{background:#2448c8;border-color:#2448c8;color:#fff}
+.opt h3{font-size:17px;margin:16px 0 8px}
+.tabs{display:flex;gap:6px;margin:14px 0}
+.tabs button{flex:1;min-height:48px;border-radius:12px;border:2px solid var(--line);background:transparent;font-weight:800}
+.tabs button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:var(--sunink)}
+.qtop{display:flex;align-items:center;gap:12px;color:#fff;margin-bottom:14px}
+.qtop .bar{flex:1;background:rgba(255,255,255,.25);margin:0;height:14px}
+.qtop button{color:#fff;background:rgba(255,255,255,.15);border:0;border-radius:12px;min-height:44px;padding:0 14px;font-weight:800}
+.qcount{font-weight:800;white-space:nowrap}
+.flash{background:#fff;color:#14173a;border-radius:22px;box-shadow:0 14px 36px rgba(0,0,30,.35);overflow:hidden}
+.flash .head{padding:14px 20px 10px;display:flex;justify-content:space-between;gap:8px;font-weight:800;color:#5b6084;font-size:14px;border-bottom:2px solid #e2364b}
+.flash .body{padding:24px 18px 22px;background-image:repeating-linear-gradient(transparent 0 35px,#d7e2f7 35px 36px);background-position:0 18px}
+.word{font-family:var(--round);font-size:clamp(30px,8vw,48px);font-weight:700;text-align:center;line-height:1.15;overflow-wrap:anywhere;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+.say{width:44px;height:44px;border-radius:50%;border:0;background:#eef1fb;color:#2448c8;display:inline-grid;place-items:center;flex:none}
+.say svg{width:22px;height:22px}
+.ask{text-align:center;color:#5b6084;font-weight:700;margin-top:6px}
+.answer{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.answer input{flex:1 1 220px;min-height:56px;border-radius:14px;border:3px solid #cfd7f2;background:#fff;color:#14173a;padding:0 16px;font-size:20px;font-weight:700}
+.answer input:focus{border-color:#2448c8;outline:none}
+.answer .btn{min-height:56px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.keys button{min-width:44px;height:44px;border-radius:10px;border:2px solid #cfd7f2;background:#fff;color:#14173a;font-size:18px;font-weight:700}
+.choices{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:20px}
+@media(max-width:480px){.choices{grid-template-columns:minmax(0,1fr)}}
+.choices button{min-height:62px;border-radius:16px;border:3px solid #cfd7f2;background:#fff;color:#14173a;font-size:19px;font-weight:800;padding:8px 12px}
+.choices button.ok{border-color:#0f8a4a;background:#e3f7ec}
+.choices button.bad{border-color:#c8243a;background:#fde8eb}
+.choices button:disabled{cursor:default}
+.ghost-light{color:#14173a!important;border-color:#cfd7f2!important}
+.fb{margin-top:16px;border-radius:16px;padding:14px 16px;font-weight:700;display:none}
+.fb.show{display:block}
+.fb.ok{background:#e3f7ec;color:#0b6b39}
+.fb.bad{background:#fde8eb;color:#a01b2e}
+.fb.almost{background:#fff4d1;color:#6b4d00}
+.fb strong{font-size:20px}
+.fb .row{margin-top:10px}
+.done{text-align:center}
+.stars{display:flex;justify-content:center;gap:8px;margin:10px 0 6px}
+.stars svg{width:54px;height:54px}
+.list{list-style:none;padding:0;margin:14px auto 0;text-align:left}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.dlg{position:fixed;inset:0;background:rgba(5,10,40,.55);display:none;place-items:center;padding:16px;z-index:9;overflow:auto}
+.dlg.show{display:grid}
+.dlg .panel{max-width:460px;width:100%}
+.dlg h2{font-size:24px;margin-bottom:10px}
+.note{font-size:14px;color:var(--soft);margin-top:10px}
+.spin{width:44px;height:44px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--sun);animation:sp 1s linear infinite;margin:0 auto 12px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.bar b{transition:none}}
+.err{background:var(--badbg);color:var(--bad);border-radius:12px;padding:10px 14px;font-weight:700;margin-top:12px}
+.install{background:var(--sun);color:var(--sunink);border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;font-weight:700}
+.install span{flex:1 1 200px}
+.install button{min-height:44px;border-radius:12px;border:0;padding:0 14px;font-weight:800;background:#fff;color:#14173a}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#14173a;color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;z-index:10;display:none;max-width:90vw}
+.toast.show{display:block}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>Vokabel<span>kartei</span></h1>
+    <button class="icon-btn" id="menuBtn" aria-label="Einstellungen und Sicherung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+  <div class="kids" id="kids"></div>
+</header>
+<main class="wrap" id="app"></main>
+<div class="dlg" id="dlg"><div class="panel" id="dlgBody"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const COLORS = ['#ffc72c','#7fd3ff','#ff9db5','#9be38f','#c7a6ff','#ffb067'];
+const KEYS = {fr:'é è ê à â ç ù û î ï ô œ ë',es:'á é í ó ú ñ ü ¿ ¡',it:'à è é ì ò ù',pt:'á à â ã ç é ê í ó ô õ ú',de:'ä ö ü ß',tr:'ç ğ ı ö ş ü',pl:'ą ć ę ł ń ó ś ź ż',cs:'á č ď é ě í ň ó ř š ť ú ů ý ž'};
+// [code, Name, Tesseract-Sprache, Sprachausgabe]
+const LANGS = [['en','Englisch','eng','en-GB'],['fr','Französisch','fra','fr-FR'],['es','Spanisch','spa','es-ES'],['it','Italienisch','ita','it-IT'],['la','Latein','lat','it-IT'],['pt','Portugiesisch','por','pt-PT'],['tr','Türkisch','tur','tr-TR'],['pl','Polnisch','pol','pl-PL'],['cs','Tschechisch','ces','cs-CZ']];
+const lang = c => LANGS.find(l => l[0] === c) || [c, c || 'Fremdsprache', 'eng', c];
+const langName = c => c === 'de' ? 'Deutsch' : lang(c)[1];
+const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const STAR = f => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="${f ? '#ffc72c' : 'none'}" stroke="${f ? '#e0a400' : '#cfd7f2'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+/* ---------- Speicher (nur auf diesem Gerät) ---------- */
+const LSKEY = 'vokabelkartei-v1';
+const state = { kids: [], decks: {}, kid: null, view: 'home' };
+try { const s = JSON.parse(localStorage.getItem(LSKEY) || '{}'); state.kids = s.kids || []; state.decks = s.decks || {}; } catch(e){}
+function persist(){ try { localStorage.setItem(LSKEY, JSON.stringify({kids: state.kids, decks: state.decks})); } catch(e){ toast('Speichern hat nicht geklappt – Speicher voll?'); } }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+let saveTimer = null;
+const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 800); };
+function pickDefaultKid(){
+  let k = null; try { k = localStorage.getItem(LSKEY + '-kid'); } catch(e){}
+  if (!state.kids.some(x => x.id === k)) k = state.kids[0]?.id || null;
+  state.kid = k;
+}
+function setKid(id){ state.kid = id; try { localStorage.setItem(LSKEY + '-kid', id); } catch(e){} }
+pickDefaultKid();
+
+/* ---------- Sprachausgabe (Gerät) ---------- */
+const canSpeak = 'speechSynthesis' in window;
+function speak(text, code){
+  if (!canSpeak || !text) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text), tag = code === 'de' ? 'de-DE' : lang(code)[3];
+    u.lang = tag; u.rate = .9;
+    const v = speechSynthesis.getVoices().find(v => v.lang.replace('_','-').toLowerCase().startsWith(tag.slice(0,2).toLowerCase()));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch(e){}
+}
+if (canSpeak) speechSynthesis.getVoices();
+
+/* ---------- kleine Helfer ---------- */
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
+function dialog(html, bind){ $('#dlgBody').innerHTML = html; $('#dlg').classList.add('show'); bind && bind(); }
+function closeDlg(){ $('#dlg').classList.remove('show'); }
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#dlg').classList.contains('show')) closeDlg(); });
+function confirmDlg(text, yes, label = 'Ja, löschen'){
+  dialog(`<h2>Sicher?</h2><p>${text}</p><div class="row" style="margin-top:16px"><button class="btn ghost" id="cn">Nein</button><button class="btn" style="background:var(--bad);color:#fff" id="cy">${label}</button></div>`, () => {
+    $('#cn').onclick = closeDlg; $('#cy').onclick = () => { closeDlg(); yes(); };
+  });
+}
+function download(name, text){
+  const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+async function copy(text){ try { await navigator.clipboard.writeText(text); toast('Kopiert!'); return true; } catch(e){ return false; } }
+
+/* ---------- Teilen: Stapel als Code ---------- */
+const PREFIX = 'VOKABELN:';
+function encodeDeck(d){
+  const j = JSON.stringify({v: 1, t: d.title, c: d.code, k: d.cards.map(c => [c.f, c.n])});
+  return PREFIX + btoa(unescape(encodeURIComponent(j)));
+}
+function decodeAny(text){
+  text = String(text || '').trim();
+  const out = [];
+  const m = text.match(/VOKABELN:[A-Za-z0-9+/=\s]+/g);
+  if (m) for (const s of m) {
+    const j = JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length).replace(/\s+/g, '')))));
+    out.push({title: j.t, code: j.c, cards: (j.k || []).map(([f, n]) => ({f, n}))});
+  }
+  else {
+    const j = JSON.parse(text);
+    if (j.decks) Object.values(j.decks).forEach(d => out.push({title: d.title, code: d.code, cards: d.cards}));
+    else if (j.k) out.push({title: j.t, code: j.c, cards: j.k.map(([f, n]) => ({f, n}))});
+  }
+  return out.filter(d => d.cards && d.cards.length);
+}
+function addImported(list){
+  list.forEach(x => { const d = newDeck(x.title || 'Vokabeln', x.code || 'en', x.cards); state.decks[d.id] = d; });
+  persist();
+}
+function newDeck(title, code, cards){
+  return {type: 'deck', id: 'deck_' + uid(), kid: state.kid, title: String(title).slice(0, 60), code, created: Date.now(),
+    cards: cards.map(c => ({id: uid(), f: String(c.f).trim(), n: String(c.n).trim(), box: 0, wrong: 0})).filter(c => c.f && c.n)};
+}
+function importDlg(){
+  dialog(`<h2>Stapel empfangen</h2><p class="muted">Füge den Code ein, den du bekommen hast (er beginnt mit „VOKABELN:“), oder öffne eine Sicherungsdatei.</p>
+    <textarea class="t" id="imp" placeholder="VOKABELN:…" autocomplete="off" spellcheck="false"></textarea>
+    <div id="ierr"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri" id="iok">Hinzufügen</button>
+    <label class="btn ghost">Datei öffnen<input type="file" id="ifile" accept=".json,application/json,text/plain" hidden></label>
+    <button class="btn ghost" id="ic">Abbrechen</button></div>`, () => {
+    const go = text => { try { const l = decodeAny(text); if (!l.length) throw 0; addImported(l); closeDlg(); toast(l.length === 1 ? `„${l[0].title}“ hinzugefügt` : `${l.length} Stapel hinzugefügt`); state.view = 'home'; render(); }
+      catch(e){ $('#ierr').innerHTML = '<div class="err">Das konnte ich nicht lesen. Bitte den ganzen Code einfügen.</div>'; } };
+    $('#iok').onclick = () => go($('#imp').value);
+    $('#ic').onclick = closeDlg;
+    $('#ifile').onchange = async e => { const f = e.target.files[0]; if (f) go(await f.text()); };
+  });
+}
+async function shareDeck(d){
+  const code = encodeDeck(d);
+  const text = `Vokabeln „${d.title}“ (${d.cards.length} Karten) für die Vokabelkartei. In der App auf „Stapel empfangen“ tippen und diesen Code einfügen:\n\n${code}`;
+  if (navigator.share) { try { await navigator.share({title: d.title, text}); return; } catch(e){ if (e && e.name === 'AbortError') return; } }
+  dialog(`<h2>Stapel teilen</h2><p class="muted">Schick diesen Code an das andere Gerät (z.B. per WhatsApp oder Mail). Dort auf „Stapel empfangen“ tippen und einfügen.</p>
+    <textarea class="t" id="sc" readonly></textarea><div class="row" style="margin-top:12px"><button class="btn pri" id="scc">Kopieren</button><button class="btn ghost" id="scx">Schließen</button></div>`, () => {
+    $('#sc').value = text; $('#scc').onclick = async () => { if (!await copy(text)) { $('#sc').select(); toast('Markiert – jetzt kopieren'); } };
+    $('#scx').onclick = closeDlg;
+  });
+}
+
+/* ---------- Menü: Sicherung ---------- */
+$('#menuBtn').onclick = () => {
+  const n = Object.keys(state.decks).length;
+  dialog(`<h2>Sicherung</h2><p class="muted">Alle Karten werden nur auf diesem Gerät gespeichert. Mach ab und zu eine Sicherung, z.B. vor einem Handywechsel.</p>
+    <div class="row" style="margin-top:12px"><button class="btn pri" id="bk">Sicherung speichern (${n} Stapel)</button>
+    <button class="btn ghost" id="rs">Sicherung laden</button></div>
+    <h3 style="margin-top:18px;font-size:18px">Als App installieren</h3>
+    <p class="muted" style="margin-top:4px">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“.<br>Android: im Chrome-Menü auf „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="mx">Schließen</button></div>`, () => {
+    $('#bk').onclick = () => { download(`vokabelkartei-sicherung-${new Date().toLocaleDateString('de-AT').replace(/\./g, '-')}.json`, JSON.stringify({app: 'vokabelkartei', v: 1, kids: state.kids, decks: state.decks})); };
+    $('#rs').onclick = importDlg;
+    $('#mx').onclick = closeDlg;
+  });
+};
+
+/* ---------- Installieren ---------- */
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let hideInstall = false; try { hideInstall = localStorage.getItem(LSKEY + '-noinstall') === '1'; } catch(e){}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (state.view === 'home') render(); });
+function installBanner(){
+  if (standalone || hideInstall) return '';
+  if (installEvt) return `<div class="install"><span>Als App auf den Startbildschirm legen – dann geht's auch ohne Internet.</span><button id="inst">Installieren</button><button id="noinst" aria-label="Hinweis ausblenden">×</button></div>`;
+  if (isIOS) return `<div class="install"><span>Tipp: In Safari auf „Teilen“ und „Zum Home-Bildschirm“ – dann ist es eine richtige App.</span><button id="noinst" aria-label="Hinweis ausblenden">×</button></div>`;
+  return '';
+}
+function bindInstall(){
+  const i = $('#inst'); if (i) i.onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; render(); };
+  const n = $('#noinst'); if (n) n.onclick = () => { hideInstall = true; try { localStorage.setItem(LSKEY + '-noinstall', '1'); } catch(e){} render(); };
+}
+
+/* ---------- Kinder ---------- */
+function renderKids(){
+  const el = $('#kids');
+  el.innerHTML = state.kids.map((k, i) => `<button class="kid" data-kid="${esc(k.id)}" aria-pressed="${k.id === state.kid}"><i style="background:${COLORS[(k.c ?? i) % COLORS.length]}">${esc((k.name || '?').slice(0,1).toUpperCase())}</i>${esc(k.name)}</button>`).join('')
+    + (state.kids.length ? `<button class="kid add" id="addKid">+ Kind</button>` : '');
+  el.querySelectorAll('[data-kid]').forEach(b => b.onclick = () => { if (state.view === 'quiz') return; setKid(b.dataset.kid); state.view = 'home'; render(); });
+  const a = $('#addKid'); if (a) a.onclick = () => kidDialog();
+}
+function kidDialog(kid){
+  dialog(`<h2>${kid ? 'Namen ändern' : 'Wer lernt?'}</h2>
+    <form id="kf"><label class="f">Name<input class="t" id="kn" maxlength="24" value="${esc(kid?.name || '')}" required autocomplete="off"></label>
+    <div class="row" style="margin-top:16px"><button class="btn pri" type="submit">Speichern</button><button class="btn ghost" type="button" id="kc">Abbrechen</button>
+    ${kid ? '<button class="btn ghost" type="button" id="kdel" style="color:var(--bad)">Entfernen</button>' : ''}</div></form>`, () => {
+    setTimeout(() => $('#kn').focus(), 50);
+    $('#kc').onclick = closeDlg;
+    $('#kf').onsubmit = e => { e.preventDefault(); const n = $('#kn').value.trim(); if (!n) return;
+      if (kid) kid.name = n; else { const k = {id: uid(), name: n, c: state.kids.length}; state.kids.push(k); setKid(k.id); }
+      persist(); closeDlg(); state.view = 'home'; render(); };
+    if (kid) $('#kdel').onclick = () => confirmDlg(`${esc(kid.name)} und alle Karten von ${esc(kid.name)} löschen? Das kann nicht rückgängig gemacht werden.`, () => {
+      state.kids = state.kids.filter(k => k.id !== kid.id);
+      Object.values(state.decks).filter(d => d.kid === kid.id).forEach(d => delete state.decks[d.id]);
+      persist(); pickDefaultKid(); state.view = 'home'; render(); });
+  });
+}
+
+/* ---------- Ansichten ---------- */
+let current = null;
+function render(){
+  renderKids();
+  const app = $('#app');
+  if (!state.kids.length) return renderWelcome(app);
+  if (state.view === 'new') return renderNew(app);
+  if (state.view === 'deck') return renderDeck(app);
+  if (state.view === 'quiz') return renderQuiz(app);
+  renderHome(app);
+}
+const kidDecks = () => Object.values(state.decks).filter(d => d.kid === state.kid).sort((a, b) => (b.created || 0) - (a.created || 0));
+const mastered = d => d.cards.filter(c => (c.box || 0) >= 3).length;
+
+function renderWelcome(app){
+  app.innerHTML = `${installBanner()}<div class="panel hero"><div><h2>Foto machen, Karten lernen.</h2>
+  <p>Fotografiere die Vokabelliste im Buch – daraus werden Karteikarten. Beim Abfragen bleibt jede falsche Karte im Stapel, bis sie sitzt.</p>
+  <button class="btn pri" id="go">+ Los geht's: Name eingeben</button>
+  <p class="note">Hast du eine Sicherung? Oben rechts im Menü kannst du sie laden.</p></div>
+  <div class="stackart" aria-hidden="true"><div>la mela</div><div>the dog</div><div>le chat</div></div></div>`;
+  $('#go').onclick = () => kidDialog();
+  bindInstall();
+}
+function renderHome(app){
+  const kid = state.kids.find(k => k.id === state.kid), decks = kidDecks();
+  const total = decks.reduce((n, d) => n + d.cards.length, 0), ms = decks.reduce((n, d) => n + mastered(d), 0);
+  app.innerHTML = `${installBanner()}<div class="panel hero"><div>
+      <h2>Hallo ${esc(kid?.name)}!</h2>
+      <p>${decks.length ? `${ms} von ${total} Wörtern sitzen schon.` : 'Noch keine Karten. Fotografiere eine Vokabelliste aus deinem Buch.'}</p>
+      <div class="row"><button class="btn pri" id="new">+ Neue Karten</button><button class="btn ghost small" id="imp">Stapel empfangen</button></div></div>
+      <div class="stackart" aria-hidden="true"><div>${esc(decks[0]?.cards[2]?.f || 'la mela')}</div><div>${esc(decks[0]?.cards[1]?.f || 'the dog')}</div><div>${esc(decks[0]?.cards[0]?.f || 'le chat')}</div></div></div>
+    ${decks.length ? `<div class="panel"><div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Deine Stapel</h2><button class="btn ghost small" id="editKid">Profil</button></div><div class="decks">${decks.map(d => {
+      const m = mastered(d), p = d.cards.length ? Math.round(m / d.cards.length * 100) : 0;
+      return `<button class="deck" data-d="${esc(d.id)}"><span class="tag">${esc(langName(d.code))}</span><h3>${esc(d.title)}</h3>
+        <div class="bar"><b style="width:${p}%"></b></div><span class="muted">${m} von ${d.cards.length} sitzen</span></button>`; }).join('')}</div></div>` : ''}`;
+  $('#new').onclick = () => { draft = null; state.view = 'new'; render(); };
+  $('#imp').onclick = importDlg;
+  const ek = $('#editKid'); if (ek) ek.onclick = () => kidDialog(kid);
+  app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { current = b.dataset.d; state.view = 'deck'; render(); });
+  bindInstall();
+}
+
+/* ---------- Neue Karten: Foto / Text ---------- */
+let draft = null;
+function renderNew(app){
+  if (!draft) { let code = 'en'; try { code = localStorage.getItem(LSKEY + '-lang') || 'en'; } catch(e){} draft = {photos: [], pairs: [], title: '', code, step: 'photo', tab: 'photo', text: '', error: ''}; }
+  if (draft.step === 'busy') {
+    app.innerHTML = `<div class="panel" style="text-align:center"><div class="spin"></div><h2 style="font-size:24px">Ich lese die Vokabeln …</h2><p class="muted" id="prog">Wird vorbereitet …</p><div class="bar" style="max-width:320px;margin:10px auto"><b id="pbar" style="width:0%"></b></div><p class="note">Beim ersten Mal wird die Texterkennung geladen (ca. 15 MB, braucht Internet). Danach geht's schneller.</p></div>`;
+    return;
+  }
+  if (draft.step === 'edit') return renderEdit(app);
+  const photo = draft.tab === 'photo';
+  app.innerHTML = `<div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:28px">Neue Karten</h2><button class="btn ghost small" id="back">Zurück</button></div>
+    <label class="f" style="margin-top:14px">Welche Sprache lernst du?<select class="t" id="code">${LANGS.map(l => `<option value="${l[0]}" ${l[0] === draft.code ? 'selected' : ''}>${l[1]}</option>`).join('')}</select></label>
+    <div class="tabs" role="group" aria-label="Wie willst du die Wörter eingeben?"><button data-tab="photo" aria-pressed="${photo}">Foto</button><button data-tab="text" aria-pressed="${!photo}">Text einfügen</button></div>
+    ${photo ? `
+    <p style="margin-top:0">Fotografiere die Vokabelliste: gerade halten, gutes Licht, nah genug, dass die Schrift scharf ist. Mehrere Seiten gehen auch.</p>
+    <label class="drop" id="drop" tabindex="0"><h3>Foto aufnehmen oder auswählen</h3><span class="muted">Tippen – oder Bild hierher ziehen</span>
+      <input type="file" id="file" accept="image/*" multiple hidden></label>
+    <div class="thumbs">${draft.photos.map((p, i) => `<figure><img src="${p.url}" alt="Foto ${i + 1}"><button data-rm="${i}" aria-label="Foto entfernen">×</button></figure>`).join('')}</div>
+    ${draft.error ? `<div class="err">${esc(draft.error)}</div>` : ''}
+    <div class="row" style="margin-top:16px"><button class="btn pri" id="read" ${draft.photos.length ? '' : 'disabled'}>Karten erstellen</button></div>
+    <p class="note">Die Erkennung läuft direkt auf dem Gerät. Danach kannst du alles nachbessern.</p>` : `
+    <p style="margin-top:0">Eine Vokabel pro Zeile, Fremdwort und Deutsch getrennt durch Tabulator, „ - “, „=“ oder „;“.</p>
+    <textarea class="t" id="txt" placeholder="the dog - der Hund&#10;to go - gehen&#10;beautiful = schön, hübsch" spellcheck="false">${esc(draft.text)}</textarea>
+    <p class="note">Tipp: iPhone und Android können Text direkt aus einem Foto kopieren (Live Text bzw. Google Lens). Einfach kopieren und hier einfügen.</p>
+    <div class="row" style="margin-top:12px"><button class="btn pri" id="parse">Weiter</button><button class="btn ghost" id="manual">Leere Liste</button></div>`}
+  </div>`;
+  $('#back').onclick = () => { state.view = 'home'; render(); };
+  $('#code').onchange = e => { draft.code = e.target.value; try { localStorage.setItem(LSKEY + '-lang', draft.code); } catch(e){} };
+  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (!photo) draft.text = $('#txt').value; draft.tab = b.dataset.tab; render(); });
+  if (photo) {
+    const file = $('#file'), drop = $('#drop');
+    file.onchange = () => addPhotos(file.files);
+    drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
+    drop.ondragleave = () => drop.classList.remove('on');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); addPhotos(e.dataTransfer.files); };
+    app.querySelectorAll('[data-rm]').forEach(b => b.onclick = e => { e.preventDefault(); URL.revokeObjectURL(draft.photos[+b.dataset.rm].url); draft.photos.splice(+b.dataset.rm, 1); render(); });
+    $('#read').onclick = readPhotos;
+  } else {
+    $('#parse').onclick = () => { draft.text = $('#txt').value; draft.pairs = parseText(draft.text); if (!draft.pairs.length) draft.pairs = [{f:'',n:''}];
+      draft.title = draft.title || defaultTitle(); draft.step = 'edit'; render(); };
+    $('#manual').onclick = () => { draft.pairs = [{f:'',n:''},{f:'',n:''},{f:'',n:''}]; draft.title = draft.title || defaultTitle(); draft.step = 'edit'; render(); };
+  }
+}
+const defaultTitle = () => `${langName(draft.code)} – ${new Date().toLocaleDateString('de-AT')}`;
+function parseText(t){
+  return t.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    let p = l.split('\t').map(s => s.trim()).filter(Boolean);
+    if (p.length < 2) p = l.split(/\s+[-–—=]\s+|\s*=\s*|\s*;\s*|\s{2,}/).map(s => s.trim()).filter(Boolean);
+    if (p.length < 2) return null;
+    return {f: cleanSide(p[0]), n: cleanSide(p[p.length - 1])};
+  }).filter(p => p && p.f && p.n);
+}
+const cleanSide = s => s.replace(/\[[^\]]*\]/g, ' ').replace(/^[•·\-–\d.)\s]+/, '').replace(/\s+/g, ' ').trim();
+
+async function shrink(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const max = 2200, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.25)'; x.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9));
+    URL.revokeObjectURL(url);
+    return {blob, url: URL.createObjectURL(blob)};
+  } catch(e){ URL.revokeObjectURL(url); return null; }
+}
+async function addPhotos(files){
+  draft.error = '';
+  for (const f of [...files]) {
+    if (!f.type.startsWith('image/')) continue;
+    const p = await shrink(f);
+    if (p) draft.photos.push(p); else draft.error = 'Ein Bild konnte nicht geöffnet werden. Bitte als JPG oder PNG versuchen.';
+  }
+  render();
+}
+
+/* Texterkennung mit Tesseract.js (läuft im Browser, kein Konto nötig) */
+let tessLoad = null, worker = null, workerLang = '';
+function loadTesseract(){
+  if (window.Tesseract) return Promise.resolve();
+  return tessLoad || (tessLoad = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = ok; s.onerror = () => { tessLoad = null; no(new Error('offline')); }; document.head.appendChild(s);
+  }));
+}
+function setProg(text, p){ const t = $('#prog'), b = $('#pbar'); if (t) t.textContent = text; if (b && p != null) b.style.width = Math.round(p * 100) + '%'; }
+async function readPhotos(){
+  if (!draft.photos.length) return;
+  draft.step = 'busy'; draft.error = ''; render();
+  let pageNo = 0;
+  const pages = draft.photos.length;
+  try {
+    await loadTesseract();
+    const tl = 'deu+' + lang(draft.code)[2];
+    if (!worker || workerLang !== tl) {
+      if (worker) { await worker.terminate().catch(() => {}); worker = null; }
+      setProg('Texterkennung wird geladen …', .05);
+      worker = await Tesseract.createWorker(tl.split('+'), 1, { logger: m => {
+        if (m.status === 'recognizing text') setProg(pages > 1 ? `Foto ${pageNo + 1} von ${pages} wird gelesen …` : 'Foto wird gelesen …', (pageNo + m.progress) / pages);
+        else if (/loading|initializ/.test(m.status)) setProg('Texterkennung wird geladen …', null);
+      }});
+      workerLang = tl;
+    }
+    const pairs = [];
+    for (pageNo = 0; pageNo < pages; pageNo++) {
+      const {data} = await worker.recognize(draft.photos[pageNo].blob);
+      pairs.push(...pairsFromOCR(data));
+    }
+    if (!pairs.length) { draft.step = 'photo'; draft.error = 'Ich konnte keine Wortpaare erkennen. Versuch ein schärferes, gerades Foto – oder nutze „Text einfügen“.'; return render(); }
+    draft.pairs = pairs; draft.title = draft.title || defaultTitle(); draft.step = 'edit'; render();
+  } catch(e){
+    draft.step = 'photo';
+    draft.error = e && e.message === 'offline' ? 'Für die Fotoerkennung braucht das Gerät beim ersten Mal Internet. Abfragen geht danach auch offline.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.';
+    render();
+  }
+}
+/* Aus den erkannten Zeilen Wortpaare machen: jede Zeile an großen Lücken in Spalten teilen,
+   erste Spalte = Fremdwort, letzte Spalte = Deutsch. Lautschrift in [ ] fällt weg. */
+function pairsFromOCR(data){
+  const lines = (data.lines || []).filter(l => l.words && l.words.length);
+  const out = [];
+  let prev = null;
+  for (const l of lines) {
+    const words = l.words.filter(w => w.text && w.text.trim() && w.confidence > 25).sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    if (!words.length) continue;
+    const h = Math.max(8, (l.bbox.y1 - l.bbox.y0));
+    const segs = [[words[0]]];
+    for (let i = 1; i < words.length; i++) {
+      const gap = words[i].bbox.x0 - words[i - 1].bbox.x1;
+      if (gap > h * 1.1) segs.push([]);
+      segs[segs.length - 1].push(words[i]);
+    }
+    const texts = segs.map(s => cleanSide(s.map(w => w.text).join(' ')).replace(/^[|/\\]+|[|/\\]+$/g, '').trim())
+      .filter(t => t && !/^[\/\[]/.test(t) && /[A-Za-zÀ-ÿĀ-žА-я]/.test(t));
+    if (texts.length >= 2) { prev = {f: texts[0], n: texts[texts.length - 1], warn: segs.length > 3}; out.push(prev); }
+    // Deutsche Bedeutung in die nächste Zeile umgebrochen ("schön," / "hübsch")
+    else if (texts.length === 1 && prev && /,$/.test(prev.n)) { prev.n += ' ' + texts[0]; }
+    else prev = null;
+  }
+  return out.filter(p => p.f.length < 80 && p.n.length < 80);
+}
+
+function renderEdit(app){
+  const editing = draft.deckId;
+  app.innerHTML = `<div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:28px">${editing ? 'Karten bearbeiten' : 'Passt alles?'}</h2><button class="btn ghost small" id="back">Zurück</button></div>
+    ${editing ? '' : '<p class="muted">Schau die Wörter durch und korrigiere, was falsch erkannt wurde. Unnötige Zeilen mit × löschen.</p>'}
+    <div class="grid2" style="margin-top:10px"><label class="f">Name des Stapels<input class="t" id="title" value="${esc(draft.title)}" placeholder="z.B. Unit 3" maxlength="60"></label>
+    <label class="f">Sprache<select class="t" id="code">${LANGS.map(l => `<option value="${l[0]}" ${l[0] === draft.code ? 'selected' : ''}>${l[1]}</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost small" id="swap">Spalten tauschen</button></div>
+    <div class="pairs" id="pairs"><div class="pairhead"><span id="hf">${esc(langName(draft.code))}</span><span>Deutsch</span><span></span></div>
+    ${draft.pairs.map(pairRow).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost small" id="addRow">+ Zeile</button><span class="muted" id="cnt"></span></div>
+    <div class="row" style="margin-top:18px"><button class="btn pri" id="saveD">Stapel speichern</button></div>
+    <div id="eerr"></div></div>`;
+  const sync = () => { draft.pairs = [...app.querySelectorAll('.pair')].map(r => ({f: r.querySelector('[data-k=f]').value, n: r.querySelector('[data-k=n]').value, ...(r.dataset.meta ? JSON.parse(r.dataset.meta) : {})}));
+    $('#cnt').textContent = `${draft.pairs.filter(p => p.f.trim() && p.n.trim()).length} Karten`; };
+  sync();
+  $('#title').oninput = e => draft.title = e.target.value;
+  $('#code').onchange = e => { draft.code = e.target.value; $('#hf').textContent = langName(draft.code); };
+  $('#swap').onclick = () => { sync(); draft.pairs = draft.pairs.map(p => ({...p, f: p.n, n: p.f})); renderEdit(app); };
+  $('#pairs').addEventListener('input', e => { e.target.classList.remove('warn'); sync(); });
+  $('#pairs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.closest('.pair').remove(); sync(); } });
+  $('#addRow').onclick = () => { $('#pairs').insertAdjacentHTML('beforeend', pairRow({f:'',n:''})); sync(); app.querySelector('.pair:last-child input').focus(); };
+  $('#back').onclick = () => { if (editing) { draft = null; state.view = 'deck'; } else draft.step = 'photo'; render(); };
+  $('#saveD').onclick = () => {
+    sync();
+    const cards = draft.pairs.map(p => ({...p, f: p.f.trim(), n: p.n.trim()})).filter(p => p.f && p.n);
+    if (!cards.length) { $('#eerr').innerHTML = '<div class="err">Bitte mindestens eine Karte ausfüllen.</div>'; return; }
+    let d;
+    if (editing) { d = state.decks[editing]; d.title = draft.title.trim() || d.title; d.code = draft.code; d.cards = cards.map(c => ({id: c.id || uid(), f: c.f, n: c.n, box: c.box || 0, wrong: c.wrong || 0})); }
+    else { d = newDeck(draft.title.trim() || 'Vokabeln', draft.code, cards); state.decks[d.id] = d; draft.photos.forEach(p => URL.revokeObjectURL(p.url)); }
+    persist(); draft = null; current = d.id; state.view = 'deck'; render();
+  };
+}
+function pairRow(p){
+  const meta = p.id ? esc(JSON.stringify({id: p.id, box: p.box || 0, wrong: p.wrong || 0})) : '';
+  return `<div class="pair" ${meta ? `data-meta="${meta}"` : ''}><input data-k="f" value="${esc(p.f)}" aria-label="Fremdwort" autocomplete="off" autocapitalize="off" spellcheck="false" ${p.warn ? 'class="warn"' : ''}><input data-k="n" value="${esc(p.n)}" aria-label="Deutsch" autocomplete="off" spellcheck="false" ${p.warn ? 'class="warn"' : ''}><button data-del aria-label="Zeile löschen">×</button></div>`;
+}
+
+/* ---------- Stapel ---------- */
+const prefs = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem(LSKEY + '-prefs') || '{}'); } catch(e){} return Object.assign({dir: 'n2f', mode: 'mix', which: 'all'}, p); })();
+const savePrefs = () => { try { localStorage.setItem(LSKEY + '-prefs', JSON.stringify(prefs)); } catch(e){} };
+function renderDeck(app){
+  const d = state.decks[current];
+  if (!d) { state.view = 'home'; return render(); }
+  const L = langName(d.code), m = mastered(d), hard = d.cards.filter(c => (c.box || 0) < 3).length;
+  const seg = (key, opts) => `<div class="seg" data-seg="${key}">${opts.map(([v, t]) => `<button data-v="${v}" aria-pressed="${prefs[key] === v}">${t}</button>`).join('')}</div>`;
+  app.innerHTML = `<div class="panel">
+    <div class="row" style="justify-content:space-between"><span class="tag">${esc(L)}</span><button class="btn ghost small" id="back">Alle Stapel</button></div>
+    <h2 style="font-size:clamp(28px,6vw,40px);margin:10px 0 4px">${esc(d.title)}</h2>
+    <p class="muted" style="margin:0">${d.cards.length} Karten · ${m} sitzen schon</p>
+    <div class="bar"><b style="width:${d.cards.length ? m / d.cards.length * 100 : 0}%"></b></div>
+    <div class="opt"><h3>Was wird abgefragt?</h3>${seg('dir', [['n2f', `Deutsch → ${esc(L)}`], ['f2n', `${esc(L)} → Deutsch`], ['mix', 'Gemischt']])}
+    <h3>Wie antworten?</h3>${seg('mode', [['type', 'Eintippen'], ['mc', 'Multiple Choice'], ['mix', 'Beides']])}
+    <h3>Welche Karten?</h3>${seg('which', [['all', `Alle (${d.cards.length})`], ['hard', `Noch nicht sicher (${hard})`]])}</div>
+    ${d.cards.length < 4 ? '<p class="note">Für Multiple Choice braucht der Stapel mindestens 4 Karten – sonst wird eingetippt.</p>' : ''}
+    <div class="row" style="margin-top:20px"><button class="btn pri" id="start" style="min-height:56px;font-size:19px;padding:0 30px">Los geht's</button></div>
+  </div>
+  <div class="panel"><div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Karten</h2>
+    <div class="row"><button class="btn ghost small" id="share">Teilen</button><button class="btn ghost small" id="edit">Bearbeiten</button><button class="btn ghost small" id="reset">Zurücksetzen</button><button class="btn ghost small" id="del" style="color:var(--bad)">Löschen</button></div></div>
+    <ul class="list">${d.cards.map(c => `<li><b>${esc(c.f)}</b><span class="muted" style="text-align:right">${esc(c.n)} ${(c.box || 0) >= 3 ? '<span class="tag" style="color:var(--ok)">sitzt</span>' : ''}</span></li>`).join('')}</ul></div>`;
+  $('#back').onclick = () => { state.view = 'home'; render(); };
+  app.querySelectorAll('[data-seg]').forEach(s => s.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return;
+    prefs[s.dataset.seg] = b.dataset.v; savePrefs(); s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+  $('#start').onclick = () => startQuiz(d);
+  $('#share').onclick = () => shareDeck(d);
+  $('#edit').onclick = () => { draft = {deckId: d.id, title: d.title, code: d.code, pairs: d.cards.map(c => ({...c})), step: 'edit'}; state.view = 'new'; render(); };
+  $('#reset').onclick = () => confirmDlg('Den Lernfortschritt für diesen Stapel auf null setzen? Die Karten bleiben erhalten.', () => { d.cards.forEach(c => { c.box = 0; c.wrong = 0; }); persist(); render(); }, 'Zurücksetzen');
+  $('#del').onclick = () => confirmDlg(`Den Stapel „${esc(d.title)}“ mit allen Karten löschen? Das kann nicht rückgängig gemacht werden.`, () => { delete state.decks[d.id]; persist(); state.view = 'home'; render(); });
+}
+
+/* ---------- Abfrage ---------- */
+let quiz = null;
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function startQuiz(d, onlyIds){
+  let cards = onlyIds ? d.cards.filter(c => onlyIds.includes(c.id)) : prefs.which === 'hard' ? d.cards.filter(c => (c.box || 0) < 3) : d.cards.slice();
+  if (!cards.length) cards = d.cards.slice();
+  quiz = {deck: d, queue: shuffle(cards.map(c => c.id)), total: cards.length, done: 0, firstOk: 0, missed: new Set(), cur: null, answered: false};
+  state.view = 'quiz'; nextCard();
+}
+function nextCard(){
+  const q = quiz;
+  if (!q.queue.length) { q.cur = null; persist(); return render(); }
+  const id = q.queue.shift(), c = q.deck.cards.find(x => x.id === id);
+  if (!c) return nextCard();
+  const dir = prefs.dir === 'mix' ? (Math.random() < .5 ? 'n2f' : 'f2n') : prefs.dir;
+  let mode = prefs.mode;
+  if (mode === 'mix') mode = (c.box || 0) === 0 && !q.missed.has(c.id) ? 'mc' : 'type';
+  if (q.deck.cards.length < 4) mode = 'type';
+  q.cur = {c, dir, mode}; q.answered = false;
+  render();
+}
+const cardSides = cur => cur.dir === 'n2f' ? {ask: cur.c.n, want: cur.c.f, askLang: 'de', wantLang: quiz.deck.code} : {ask: cur.c.f, want: cur.c.n, askLang: quiz.deck.code, wantLang: 'de'};
+function renderQuiz(app){
+  const q = quiz, d = q.deck, L = langName(d.code);
+  if (!q.cur) return renderDone(app);
+  const cur = q.cur, s = cardSides(cur), left = q.queue.length + 1;
+  let answerUI;
+  if (cur.mode === 'mc') {
+    const pool = [...new Set(d.cards.filter(x => x.id !== cur.c.id).map(x => cur.dir === 'n2f' ? x.f : x.n))].filter(v => v !== s.want);
+    cur.opts = cur.opts || shuffle([s.want, ...shuffle(pool).slice(0, 3)]);
+    answerUI = `<div class="choices" id="choices">${cur.opts.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
+  } else {
+    const keys = KEYS[s.wantLang];
+    answerUI = `<form class="answer" id="af"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Auf ${esc(langName(s.wantLang))} …" aria-label="Deine Antwort">
+      <button class="btn blue" type="submit">Prüfen</button></form>
+      ${keys ? `<div class="keys" id="keys">${keys.split(' ').map(k => `<button type="button">${k}</button>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn ghost small ghost-light" id="idk" type="button">Weiß ich nicht</button></div>`;
+  }
+  app.innerHTML = `<div class="qtop"><button id="stop">Beenden</button><div class="bar"><b style="width:${Math.round(q.done / q.total * 100)}%"></b></div><span class="qcount">noch ${left}</span></div>
+    <div class="flash"><div class="head"><span>${esc(d.title)}</span><span>${q.missed.has(cur.c.id) ? 'Nochmal!' : ''}</span></div>
+    <div class="body"><div class="word"><span id="askw"></span>${s.askLang !== 'de' && canSpeak ? `<button class="say" id="sayq" aria-label="Vorlesen">${SPK}</button>` : ''}</div>
+    <p class="ask">Was heißt das auf ${esc(langName(s.wantLang))}?</p>
+    ${answerUI}
+    <div class="fb" id="fb" role="status" aria-live="polite"></div></div></div>`;
+  $('#askw').textContent = s.ask;
+  $('#stop').onclick = () => { persist(); quiz = null; state.view = 'deck'; render(); };
+  const sq = $('#sayq'); if (sq) sq.onclick = () => speak(s.ask, d.code);
+  if (cur.mode === 'mc') {
+    $('#choices').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !q.answered) pickChoice(+b.dataset.i); });
+  } else {
+    const inp = $('#ans'); setTimeout(() => inp.focus(), 30);
+    $('#af').onsubmit = e => { e.preventDefault(); if (q.answered) return nextCard(); checkTyped(inp.value); };
+    $('#idk').onclick = () => { if (!q.answered) grade(false, 'idk'); };
+    const k = $('#keys'); if (k) k.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || q.answered) return;
+      const st = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? st;
+      inp.value = inp.value.slice(0, st) + b.textContent + inp.value.slice(en); inp.focus(); inp.setSelectionRange(st + b.textContent.length, st + b.textContent.length); });
+  }
+}
+const strip = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = s => String(s).toLowerCase().replace(/[’`´]/g, "'").replace(/\([^)]*\)/g, ' ').replace(/[.!?¡¿"„“”«»]/g, '').replace(/\s+/g, ' ').trim();
+function variants(want, l){
+  const set = new Set([norm(want), ...want.split(/[,;\/]| – | - /).map(norm).filter(Boolean), norm(want.replace(/[()]/g, ''))]);
+  if (l === 'en') [...set].forEach(v => { if (v.startsWith('to ')) set.add(v.slice(3)); });
+  return [...set];
+}
+function lev(a, b){
+  const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9;
+  let prev = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+function checkTyped(raw){
+  const s = cardSides(quiz.cur), a = norm(raw);
+  if (!a) { $('#ans').focus(); return; }
+  const vs = variants(s.want, s.wantLang);
+  let a2 = a; if (s.wantLang === 'en' && a2.startsWith('to ')) a2 = a2.slice(3);
+  if (vs.includes(a) || vs.includes(a2)) return grade(true);
+  const accent = vs.some(v => strip(v) === strip(a));
+  const close = vs.some(v => v.length >= 4 && lev(v, a) <= (v.length >= 9 ? 2 : 1));
+  grade(false, accent ? 'accent' : close ? 'almost' : 'wrong', raw);
+}
+function pickChoice(i){
+  const cur = quiz.cur, s = cardSides(cur), ok = cur.opts[i] === s.want;
+  document.querySelectorAll('#choices button').forEach((b, j) => { b.disabled = true; if (cur.opts[j] === s.want) b.classList.add('ok'); else if (j === i) b.classList.add('bad'); });
+  grade(ok);
+}
+function grade(ok, why, raw){
+  const q = quiz, cur = q.cur, c = cur.c, s = cardSides(cur);
+  q.answered = true;
+  if (cur.prevBox === undefined) cur.prevBox = c.box || 0; else c.box = cur.prevBox;
+  const first = !q.missed.has(c.id);
+  if (ok) { q.done++; if (first) { q.firstOk++; c.box = Math.min((c.box || 0) + 1, 5); } else c.box = Math.max(c.box || 0, 1); }
+  else { q.missed.add(c.id); c.box = 0; c.wrong = (c.wrong || 0) + 1; q.queue.splice(Math.min(3, q.queue.length), 0, c.id); }
+  persistSoon();
+  const fb = $('#fb');
+  const msg = ok ? ['Richtig!', 'Super!', 'Genau!', 'Stark!'][Math.floor(Math.random() * 4)]
+    : why === 'almost' ? 'Fast! Achte auf die Schreibweise.' : why === 'accent' ? 'Fast! Achte auf die Akzente.'
+    : why === 'idk' ? 'Kein Problem – merk dir:' : 'Leider nicht.';
+  fb.className = 'fb show ' + (ok ? 'ok' : (why === 'almost' || why === 'accent') ? 'almost' : 'bad');
+  fb.innerHTML = `<div>${msg}</div>
+    ${!ok ? `<div style="margin-top:4px">Richtig ist: <strong id="wantW"></strong> ${s.wantLang !== 'de' && canSpeak ? `<button class="say" id="sayA" aria-label="Vorlesen" style="vertical-align:middle">${SPK}</button>` : ''}</div>
+    ${raw ? `<div style="margin-top:2px;font-weight:600">Du hast geschrieben: <span id="rawW"></span></div>` : ''}
+    <div style="margin-top:4px;font-weight:600">Die Karte bleibt im Stapel und kommt gleich nochmal.</div>` : (s.want.includes(',') ? `<div style="font-weight:600">Alle Bedeutungen: <span id="wantW"></span></div>` : '')}
+    <div class="row"><button class="btn blue" id="next">Weiter</button>${!ok && raw ? '<button class="btn ghost small" id="override" style="border-color:currentColor">Ich hatte recht</button>' : ''}</div>`;
+  const w = $('#wantW'); if (w) w.textContent = s.want;
+  const rw = $('#rawW'); if (rw) rw.textContent = raw;
+  const sa = $('#sayA'); if (sa) sa.onclick = () => speak(s.want, quiz.deck.code);
+  if (ok && s.wantLang !== 'de') speak(s.want, quiz.deck.code);
+  const inp = $('#ans'); if (inp) { inp.readOnly = true; inp.style.borderColor = ok ? '#0f8a4a' : '#c8243a'; }
+  $('#next').onclick = nextCard; setTimeout(() => $('#next').focus(), 30);
+  const ov = $('#override'); if (ov) ov.onclick = () => {
+    const i = q.queue.indexOf(c.id); if (i >= 0) q.queue.splice(i, 1);
+    if (first) { q.missed.delete(c.id); c.wrong = Math.max(0, (c.wrong || 1) - 1); }
+    grade(true);
+  };
+}
+document.addEventListener('keydown', e => {
+  if (state.view !== 'quiz' || !quiz?.cur || quiz.answered || $('#dlg').classList.contains('show')) return;
+  if (quiz.cur.mode === 'mc' && /^[1-4]$/.test(e.key)) pickChoice(+e.key - 1);
+});
+function renderDone(app){
+  const q = quiz, d = q.deck;
+  const ratio = q.total ? q.firstOk / q.total : 0, stars = ratio >= .9 ? 3 : ratio >= .6 ? 2 : 1;
+  const tricky = d.cards.filter(c => q.missed.has(c.id));
+  app.innerHTML = `<div class="panel done"><h2 style="font-size:clamp(30px,7vw,44px)">Geschafft!</h2>
+    <div class="stars" aria-label="${stars} von 3 Sternen">${[1,2,3].map(i => STAR(i <= stars)).join('')}</div>
+    <p style="font-size:19px"><b>${q.firstOk} von ${q.total}</b> Karten gleich beim ersten Mal richtig.</p>
+    ${tricky.length ? `<h3 style="margin-top:18px">Diese Wörter waren knifflig</h3><ul class="list" style="max-width:460px">${tricky.map(c => `<li><b>${esc(c.f)}</b><span class="muted">${esc(c.n)}</span></li>`).join('')}</ul>` : '<p>Kein einziger Fehler – wow!</p>'}
+    <div class="row" style="justify-content:center;margin-top:22px">
+      ${tricky.length ? '<button class="btn pri" id="again">Knifflige nochmal üben</button>' : ''}
+      <button class="btn ${tricky.length ? 'ghost' : 'pri'}" id="all">Ganzen Stapel nochmal</button>
+      <button class="btn ghost" id="home">Fertig</button></div></div>`;
+  const again = $('#again'); if (again) again.onclick = () => startQuiz(d, tricky.map(c => c.id));
+  $('#all').onclick = () => startQuiz(d, d.cards.map(c => c.id));
+  $('#home').onclick = () => { quiz = null; state.view = 'deck'; render(); };
+}
+
+/* Daten von einem geteilten Link (#VOKABELN:...) übernehmen */
+function checkHash(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h.startsWith(PREFIX)) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!state.kids.length) { toast('Leg zuerst ein Profil an, dann nochmal öffnen.'); return; }
+  try { const l = decodeAny(h); addImported(l); toast(`„${l[0].title}“ hinzugefügt`); state.view = 'home'; } catch(e){ toast('Der Link war unvollständig.'); }
+}
+checkHash(); window.addEventListener('hashchange', () => { checkHash(); render(); });
+
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
