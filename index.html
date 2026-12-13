@@ -174,7 +174,7 @@ const STAR = f => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6
 /* ---------- Speicher (nur auf diesem Gerät) ---------- */
 const LSKEY = 'vokabelkartei-v1';
 // Bei jeder neuen Version hochzählen – die App erkennt daran, dass es ein Update gibt
-const APP_VERSION = '5';
+const APP_VERSION = '7';
 /* Update erzwingen: Offline-Kopie und Service Worker löschen, frisch laden. Karten (localStorage) bleiben. */
 async function hardUpdate(){
   try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map(r => r.unregister())); } catch(e){}
@@ -259,9 +259,13 @@ function decodeAny(text){
     else if (j.decks) Object.values(j.decks).forEach(d => out.push({title: d.title, code: d.code, book: d.book || '', cards: d.cards}));
     else if (j.k) out.push({title: j.t, code: j.c, book: j.b || '', cards: j.k.map(([f, n]) => ({f, n}))});
   };
-  const m = text.match(/VOKABELN:[A-Za-z0-9+/=\s]+/g);
-  if (m) for (const s of m) fromJ(JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length).replace(/\s+/g, ''))))));
-  else fromJ(JSON.parse(text));
+  // Tolerant: Zeilenumbrüche, Leerzeichen, unsichtbare Zeichen (WhatsApp/Mail) und URL-Kodierung ignorieren
+  const b64 = s => { s = s.replace(/%2B/gi, '+').replace(/%2F/gi, '/').replace(/%3D/gi, '=').replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/=]/g, '').replace(/=+$/, '');
+    while (s.length % 4) s += '='; return JSON.parse(decodeURIComponent(escape(atob(s)))); };
+  const parts = text.split(/VOKABELN:/i).slice(1);
+  if (parts.length) for (const p of parts) fromJ(b64(p.split(/[^A-Za-z0-9+/=\s​-‏⁠﻿%_-]/)[0]));
+  else if (/^\s*[{[]/.test(text)) fromJ(JSON.parse(text));
+  else fromJ(b64(text));
   return out.filter(d => d.cards && d.cards.length);
 }
 /* Stapel übernehmen. Gibt es beim Kind schon einen Stapel mit gleichem Buch und Titel,
@@ -294,7 +298,7 @@ function importDlg(){
     <button class="btn ghost" id="ic">Abbrechen</button></div>`, () => {
     const go = text => { try { const l = decodeAny(text); if (!l.length) throw 0; const n = addImported(l); closeDlg();
         toast(l.length === 1 ? `„${l[0].title}“: ${n} Wörter hinzugefügt` : `${l.length} Stapel, ${n} Wörter hinzugefügt`); state.view = 'home'; render(); }
-      catch(e){ $('#ierr').innerHTML = '<div class="err">Das konnte ich nicht lesen. Bitte den ganzen Code einfügen.</div>'; } };
+      catch(e){ $('#ierr').innerHTML = '<div class="err">Das konnte ich nicht lesen. Meist fehlt beim Kopieren ein Stück – am besten die ganze Nachricht kopieren und einfügen, der Text rundherum stört nicht.</div>'; } };
     $('#iok').onclick = () => go($('#imp').value);
     $('#ic').onclick = closeDlg;
     $('#ifile').onchange = async e => { const f = e.target.files[0]; if (f) go(await f.text()); };
@@ -895,9 +899,12 @@ function renderQuiz(app){
   }
 }
 const strip = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
-const norm = s => String(s).toLowerCase().replace(/[’`´]/g, "'").replace(/\([^)]*\)/g, ' ').replace(/[.!?¡¿"„“”«»]/g, '').replace(/\s+/g, ' ').trim();
+const norm = s => String(s).toLowerCase().replace(/[’`´]/g, "'").replace(/\bhier:\s*/g, '').replace(/\([^)]*\)/g, ' ').replace(/[.!?¡¿"„“”«»…:]/g, '').replace(/\s+/g, ' ').trim();
+// Platzhalter wie sb./sth./jmdn./etw. darf man beim Eintippen weglassen
+const loose = s => s.replace(/(^|\s)(sb's|sb|sth|jmds|jmdm|jmdn|etw)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
 function variants(want, l){
   const set = new Set([norm(want), ...want.split(/[,;\/]| – | - /).map(norm).filter(Boolean), norm(want.replace(/[()]/g, ''))]);
+  [...set].forEach(v => { const x = loose(v); if (x) set.add(x); });
   if (l === 'en') [...set].forEach(v => { if (v.startsWith('to ')) set.add(v.slice(3)); });
   return [...set];
 }
@@ -912,7 +919,7 @@ function checkTyped(raw){
   if (!a) { $('#ans').focus(); return; }
   const vs = variants(s.want, s.wantLang);
   let a2 = a; if (s.wantLang === 'en' && a2.startsWith('to ')) a2 = a2.slice(3);
-  if (vs.includes(a) || vs.includes(a2)) return grade(true);
+  if (vs.includes(a) || vs.includes(a2) || vs.includes(loose(a)) || vs.includes(loose(a2))) return grade(true);
   const accent = vs.some(v => strip(v) === strip(a));
   const close = vs.some(v => v.length >= 4 && lev(v, a) <= (v.length >= 9 ? 2 : 1));
   grade(false, accent ? 'accent' : close ? 'almost' : 'wrong', raw);
