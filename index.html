@@ -138,7 +138,24 @@ textarea.t{padding:10px 12px;min-height:150px;resize:vertical}
 .note{font-size:14px;color:var(--soft);margin-top:10px}
 .spin{width:44px;height:44px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--sun);animation:sp 1s linear infinite;margin:0 auto 12px}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}.bar b{transition:none}}
+/* Karteikarte zum Umdrehen */
+.fc{perspective:1400px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fc-in{position:relative;display:grid;transition:transform .5s cubic-bezier(.3,.7,.3,1);transform-style:preserve-3d}
+.fc.flipped .fc-in{transform:rotateY(180deg)}
+.fc-side{grid-area:1/1;-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;min-height:min(52vh,360px)}
+.fc-side .body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.fc-back{transform:rotateY(180deg)}
+.fc-back .head{border-bottom-color:#2448c8}
+.fc-back .word{color:#2448c8}
+.fc-hint{text-align:center;color:#5b6084;font-weight:700;font-size:15px}
+.fc-hint b{display:inline-block;background:#ffc72c;color:#3a2a00;border-radius:99px;padding:6px 14px;margin-top:4px}
+.selfgrade{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.selfgrade button{min-height:60px;border-radius:16px;border:0;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px}
+.selfgrade .no{background:#fde8eb;color:#c8243a}
+.selfgrade .yes{background:#e3f7ec;color:#0f8a4a}
+.selfgrade button:disabled{opacity:.35}
+.fc-help{text-align:center;color:rgba(255,255,255,.85);font-weight:600;font-size:14px;margin-top:10px}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.bar b{transition:none}.fc-in{transition:none}}
 .err{background:var(--badbg);color:var(--bad);border-radius:12px;padding:10px 14px;font-weight:700;margin-top:12px}
 .install{background:var(--sun);color:var(--sunink);border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;font-weight:700}
 .install span{flex:1 1 200px}
@@ -174,7 +191,7 @@ const STAR = f => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6
 /* ---------- Speicher (nur auf diesem Gerät) ---------- */
 const LSKEY = 'vokabelkartei-v1';
 // Bei jeder neuen Version hochzählen – die App erkennt daran, dass es ein Update gibt
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 /* Update erzwingen: Offline-Kopie und Service Worker löschen, frisch laden. Karten (localStorage) bleiben. */
 async function hardUpdate(){
   try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map(r => r.unregister())); } catch(e){}
@@ -821,7 +838,7 @@ function renderDeck(app){
     <p class="muted" style="margin:0">${d.cards.length} Karten · ${m} sitzen schon</p>
     <div class="bar"><b style="width:${d.cards.length ? m / d.cards.length * 100 : 0}%"></b></div>
     <div class="opt"><h3>Was wird abgefragt?</h3>${seg('dir', [['n2f', `Deutsch → ${esc(L)}`], ['f2n', `${esc(L)} → Deutsch`], ['mix', 'Gemischt']])}
-    <h3>Wie antworten?</h3>${seg('mode', [['type', 'Eintippen'], ['mc', 'Multiple Choice'], ['mix', 'Beides']])}
+    <h3>Wie antworten?</h3>${seg('mode', [['flip', 'Karte umdrehen'], ['type', 'Eintippen'], ['mc', 'Multiple Choice'], ['mix', 'Tippen + Auswahl']])}
     <h3>Welche Karten?</h3>${seg('which', [['all', `Alle (${d.cards.length})`], ['hard', `Noch nicht sicher (${hard})`]])}</div>
     ${d.cards.length < 4 ? '<p class="note">Für Multiple Choice braucht der Stapel mindestens 4 Karten – sonst wird eingetippt.</p>' : ''}
     <div class="row" style="margin-top:20px"><button class="btn pri" id="start" style="min-height:56px;font-size:19px;padding:0 30px">Los geht's</button></div>
@@ -857,7 +874,7 @@ function nextCard(){
   const dir = prefs.dir === 'mix' ? (Math.random() < .5 ? 'n2f' : 'f2n') : prefs.dir;
   let mode = prefs.mode;
   if (mode === 'mix') mode = (c.box || 0) === 0 && !q.missed.has(c.id) ? 'mc' : 'type';
-  if (q.deck.cards.length < 4) mode = 'type';
+  if (q.deck.cards.length < 4 && mode === 'mc') mode = 'type';
   q.cur = {c, dir, mode}; q.answered = false;
   render();
 }
@@ -866,6 +883,7 @@ function renderQuiz(app){
   const q = quiz, d = q.deck, L = langName(d.code);
   if (!q.cur) return renderDone(app);
   const cur = q.cur, s = cardSides(cur), left = q.queue.length + 1;
+  if (cur.mode === 'flip') return renderFlip(app, q, d, cur, s, left);
   let answerUI;
   if (cur.mode === 'mc') {
     const pool = [...new Set(d.cards.filter(x => x.id !== cur.c.id).map(x => cur.dir === 'n2f' ? x.f : x.n))].filter(v => v !== s.want);
@@ -897,6 +915,40 @@ function renderQuiz(app){
       const st = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? st;
       inp.value = inp.value.slice(0, st) + b.textContent + inp.value.slice(en); inp.focus(); inp.setSelectionRange(st + b.textContent.length, st + b.textContent.length); });
   }
+}
+/* Karteikarte: Vorderseite ansehen, Antwort überlegen, antippen zum Umdrehen, dann selbst sagen, ob man es gewusst hat.
+   „Nicht gewusst“ → die Karte bleibt im Stapel und kommt bald wieder. */
+function renderFlip(app, q, d, cur, s, left){
+  const side = (cls, word, lang, hint) => `<div class="flash fc-side ${cls}"><div class="head"><span>${esc(d.title)}</span><span>${cls === 'fc-back' ? 'Rückseite' : q.missed.has(cur.c.id) ? 'Nochmal!' : esc(langName(lang))}</span></div>
+    <div class="body"><div class="word"><span class="w"></span>${lang !== 'de' && canSpeak ? `<button class="say" data-say aria-label="Vorlesen">${SPK}</button>` : ''}</div>${hint}</div></div>`;
+  app.innerHTML = `<div class="qtop"><button id="stop">Beenden</button><div class="bar"><b style="width:${Math.round(q.done / q.total * 100)}%"></b></div><span class="qcount">noch ${left}</span></div>
+    <div class="fc" id="fc" role="button" tabindex="0" aria-label="Karte umdrehen" aria-pressed="false"><div class="fc-in">
+      ${side('fc-front', s.ask, s.askLang, `<p class="fc-hint">Überleg dir: Was heißt das auf ${esc(langName(s.wantLang))}?<br><b>Tippen zum Umdrehen</b></p>`)}
+      ${side('fc-back', s.want, s.wantLang, `<p class="fc-hint">Hast du es gewusst?</p>`)}
+    </div></div>
+    <div class="selfgrade"><button class="no" id="fno" disabled>✗ Nicht gewusst</button><button class="yes" id="fyes" disabled>✓ Gewusst</button></div>
+    <p class="fc-help" id="fhelp">Erst umdrehen, dann sagen, ob du es gewusst hast.</p>`;
+  const [front, back] = app.querySelectorAll('.fc-side');
+  front.querySelector('.w').textContent = s.ask; back.querySelector('.w').textContent = s.want;
+  const fc = $('#fc');
+  const flip = () => {
+    const on = !fc.classList.contains('flipped');
+    fc.classList.toggle('flipped', on); fc.setAttribute('aria-pressed', on);
+    if (on && !cur.seen) { cur.seen = true; $('#fno').disabled = $('#fyes').disabled = false; $('#fhelp').textContent = 'Nochmal tippen dreht die Karte zurück.'; if (s.wantLang !== 'de') speak(s.want, d.code); }
+  };
+  fc.onclick = e => { const b = e.target.closest('[data-say]'); if (b) { e.stopPropagation(); return speak(b.closest('.fc-back') ? s.want : s.ask, d.code); } flip(); };
+  fc.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } };
+  $('#fno').onclick = () => flipGrade(false);
+  $('#fyes').onclick = () => flipGrade(true);
+  $('#stop').onclick = () => { persist(); quiz = null; state.view = 'deck'; render(); };
+  cur.flip = flip;
+  setTimeout(() => fc.focus({preventScroll: true}), 30);
+}
+function flipGrade(ok){
+  const q = quiz, c = q.cur.c, first = !q.missed.has(c.id);
+  if (ok) { q.done++; if (first) { q.firstOk++; c.box = Math.min((c.box || 0) + 1, 5); } else c.box = Math.max(c.box || 0, 1); }
+  else { q.missed.add(c.id); c.box = 0; c.wrong = (c.wrong || 0) + 1; q.queue.splice(Math.min(3, q.queue.length), 0, c.id); }
+  persistSoon(); nextCard();
 }
 const strip = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 const norm = s => String(s).toLowerCase().replace(/[’`´]/g, "'").replace(/\bhier:\s*/g, '').replace(/\([^)]*\)/g, ' ').replace(/[.!?¡¿"„“”«»…:]/g, '').replace(/\s+/g, ' ').trim();
@@ -962,6 +1014,7 @@ function grade(ok, why, raw){
 document.addEventListener('keydown', e => {
   if (state.view !== 'quiz' || !quiz?.cur || quiz.answered || $('#dlg').classList.contains('show')) return;
   if (quiz.cur.mode === 'mc' && /^[1-4]$/.test(e.key)) pickChoice(+e.key - 1);
+  if (quiz.cur.mode === 'flip' && quiz.cur.seen && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) flipGrade(e.key === 'ArrowRight');
 });
 function renderDone(app){
   const q = quiz, d = q.deck;
